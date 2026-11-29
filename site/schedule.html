@@ -57,9 +57,17 @@
     return '<div class="round"><h3>' + esc(rd.title) + '</h3>' + body + '</div>';
   }).join("");
 
-  const codeList = (col, r0, r1) => { const out = []; for (let r = r0; r <= r1; r++) { const v = at(swiss, r, col); if (v) out.push(v); } return out; };
-  const qualified = new Set([...codeList(11, 8, 10), ...codeList(16, 8, 10), ...codeList(21, 8, 10)].map(c => names[c] || c));
-  const eliminated = new Set([...codeList(16, 21, 23), ...codeList(21, 16, 18)].map(c => names[c] || c));
+  // Qualified / eliminated teams: read the team codes listed under each "QUALIFIED ..." and
+  // "ELIMINATED ..." heading on the Swiss Stage tab, wherever those blocks sit.
+  const listed = word => {
+    const out = [];
+    for (let r = 0; r < swiss.length; r++) for (let c = 0; c < (swiss[r] || []).length; c++) {
+      if (!new RegExp("^" + word, "i").test(at(swiss, r, c))) continue;
+      for (let k = r + 1; k <= r + 4 && k < swiss.length; k++) { const v = at(swiss, k, c); if (names[v]) out.push(names[v]); }
+    }
+    return new Set(out);
+  };
+  const qualified = listed("QUALIFIED"), eliminated = listed("ELIMINATED");
 
   // Swiss record from best-of-3 Swiss series (round robin games are not counted)
   const rec = {};
