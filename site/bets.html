@@ -169,7 +169,7 @@
     if (!S.me) return;
     const L = S.myBets;
     const tag = b => b.status === "won" ? `<span class="w">Won ${Bets.money(b.payout)}</span>` : b.status === "lost" ? `<span class="l">Lost</span>`
-      : b.status === "void" ? `<span class="sub">Void, stake back</span>` : b.status === "cancelled" ? `<span class="sub">Cancelled, stake back</span>`
+      : b.status === "void" ? `<span class="sub">Void, stake back</span>`
       : b.legs.every(l => l.open) ? `<button class="mini" data-cancel="${b.id}">Cancel bet</button>` : `<span class="sub">Open</span>`;
     $("mine").innerHTML = `<h2>My bets</h2>` + (L.length ? L.map(b => `<div class="mybet"><div class="top"><b>${Bets.money(b.stake)} @ ${Bets.american(b.odds)}${b.legs.length > 1 ? ` · ${b.legs.length}-leg parlay` : ""}</b>${tag(b)}</div>
       ${b.legs.map(l => `<p class="sub">${l.result === "win" ? "✓ " : l.result === "loss" ? "✗ " : ""}${esc(l.title)}: ${esc(l.label)} (${Bets.american(l.odds)})</p>`).join("")}</div>`).join("")

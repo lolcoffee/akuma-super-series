@@ -19,7 +19,7 @@ export async function onRequestGet({ request, env }) {
     const { results: rows } = await env.DB.prepare(
       `SELECT b.id, b.stake, b.odds, b.status, b.payout, b.created_at, s.label, s.result, l.odds AS leg_odds, m.title, m.status AS m_status, m.lock_at
        FROM bets b JOIN bet_legs l ON l.bet_id = b.id JOIN selections s ON s.id = l.selection_id JOIN markets m ON m.id = s.market_id
-       WHERE b.user_id = ? ORDER BY b.id DESC LIMIT 400`).bind(user.id).all();
+       WHERE b.user_id = ? AND b.status <> 'cancelled' ORDER BY b.id DESC LIMIT 400`).bind(user.id).all();
     const by = {};
     for (const r of rows) {
       const b = by[r.id] || (by[r.id] = { id: r.id, stake: r.stake, odds: r.odds, status: r.status, payout: r.payout, created: r.created_at, legs: [] });
