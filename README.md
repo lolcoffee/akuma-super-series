@@ -8,7 +8,7 @@ Source for https://akuma-super-series.pages.dev — the ASSDIC tournament site r
 
 ## Betting (The ASS Book)
 
-`/bets` lets people bet play-money ASSDollars on series moneylines, player props and parlays; `/bets-admin` is where lines are generated, published, edited and settled. The server side is Cloudflare Pages Functions (`functions/api/…`, shared code in `lib/`) with a D1 database. ASSDollars have no cash value: nothing can be bought, sold or cashed out.
+`/bets` lets people bet play-money A$$ on series moneylines, player props and parlays; `/bets-admin` is where lines are generated, published, edited and settled. The server side is Cloudflare Pages Functions (`functions/api/…`, shared code in `lib/`) with a D1 database. A$$ have no cash value: nothing can be bought, sold or cashed out.
 
 One-time setup in the Cloudflare dashboard (Workers & Pages → akuma-super-series):
 

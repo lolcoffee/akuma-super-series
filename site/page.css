@@ -73,7 +73,7 @@ th.sort.on::after { content:" ▾"; }
 main.wide { max-width:1240px; }
 .acct { display:flex; align-items:center; gap:14px; flex-wrap:wrap; margin-top:20px; }
 .acct .bal { font-size:22px; font-weight:700; font-variant-numeric:tabular-nums; }
-.acct .bal small { font-size:12px; color:var(--muted); font-weight:600; letter-spacing:.06em; text-transform:uppercase; }
+.acct .bal small { font-size:16px; color:var(--muted); font-weight:700; margin-right:3px; }
 .av { width:32px; height:32px; border-radius:50%; vertical-align:middle; }
 .av.sm { width:22px; height:22px; margin-right:8px; }
 .btn { display:inline-block; background:var(--accent); color:#fff; border:0; border-radius:8px; padding:8px 14px; font:inherit; font-size:14px; font-weight:600; cursor:pointer; text-decoration:none; }

@@ -11,7 +11,7 @@
   <nav><a href="/">Home</a><a href="/schedule">Schedule &amp; Results</a><a href="/teams">Teams</a><a href="/stats">Stats</a><a class="on" href="/bets">Betting</a><a href="/rules">Rulebook</a></nav>
   <div class="tag">Akuma Super Series</div>
   <h1>The ASS Book</h1>
-  <p class="lead">Bet ASSDollars on ASSDIC series: moneylines, player props and parlays. It’s play money only: nothing to buy, nothing to cash out, just bragging rights.</p>
+  <p class="lead">Bet A$$ on ASSDIC series: moneylines, player props and parlays. It’s play money only: nothing to buy, nothing to cash out, just bragging rights.</p>
   <div id="acct" class="acct"><p class="note">Loading…</p></div>
   <div id="flash"></div>
   <div class="book">
@@ -28,7 +28,7 @@
       <section class="howto">
         <h2>How it works</h2>
         <ul>
-          <li>Everyone starts with <b>1,000</b> ASSDollars, and can collect <b>200</b> more each week.</li>
+          <li>Everyone starts with <b>A$$1,000</b>, and can collect <b>A$$200</b> more each week.</li>
           <li>Pick one line for a straight bet, or several for a parlay (one leg per series, up to 8).</li>
           <li>Betting on a series closes when it’s scheduled to start.</li>
           <li>Moneylines pay on the series winner. Props are a player’s per-game average across the series (Bo1s are one game).</li>
@@ -40,7 +40,7 @@
   </div>
 </main>
 <footer>
-  ASSDollars have no cash value and can’t be bought, sold or exchanged. Akuma Super Series is not endorsed by Riot Games and does not reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games and all associated properties are trademarks or registered trademarks of Riot Games, Inc.
+  A$$ have no cash value and can’t be bought, sold or exchanged. Akuma Super Series is not endorsed by Riot Games and does not reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games and all associated properties are trademarks or registered trademarks of Riot Games, Inc.
 </footer>
 <script src="/data.js"></script>
 <script src="/bets.js"></script>
@@ -71,17 +71,17 @@
     const me = S.me;
     if (!me) {
       $("acct").innerHTML = S.loginReady
-        ? `<a class="btn" href="/api/auth/login">Log in with Discord</a><span class="note">to get your 1,000 starting ASSDollars.</span>`
+        ? `<a class="btn" href="/api/auth/login">Log in with Discord</a><span class="note">to get your starting A$$1,000.</span>`
         : `<span class="note">Discord login isn’t switched on yet. Check back soon.</span>`;
       return;
     }
     $("acct").innerHTML = `${me.avatar ? `<img class="av" src="${esc(me.avatar)}" alt="">` : ""}<b>${esc(me.name)}</b>
-      <span class="bal">${Bets.money(me.balance)} <small>ASSDollars</small></span>
-      ${me.allowanceReady ? `<button class="btn ghost" id="allow">Collect weekly 200</button>` : `<span class="note">Weekly 200 collected</span>`}
+      <span class="bal"><small>A$$</small>${Bets.money(me.balance)}</span>
+      ${me.allowanceReady ? `<button class="btn ghost" id="allow">Collect weekly A$$200</button>` : `<span class="note">Weekly A$$200 collected</span>`}
       ${me.player ? `<span class="note">Playing as ${esc(me.player.split("#")[0])}</span>` : ""}
       ${me.admin ? `<a class="btn ghost" href="/bets-admin">Admin</a>` : ""}
       <button class="btn ghost" id="out">Log out</button>`;
-    if ($("allow")) $("allow").onclick = async () => { try { const r = await Bets.api("/api/allowance", {}); flash(`+${r.amount} ASSDollars collected.`); load(); } catch (e) { flash(e.message, true); } };
+    if ($("allow")) $("allow").onclick = async () => { try { const r = await Bets.api("/api/allowance", {}); flash(`+A$$${r.amount} collected.`); load(); } catch (e) { flash(e.message, true); } };
     $("out").onclick = async () => { await Bets.api("/api/auth/logout", {}); location.reload(); };
   }
 
@@ -157,7 +157,7 @@
       busy = true; slipBox();
       try {
         const r = await Bets.api("/api/bet", { legs: slip, stake: Math.floor(Number(stake)) });
-        flash(`Bet placed: ${Bets.money(Math.floor(Number(stake)))} to win ${Bets.money(r.toWin - Math.floor(Number(stake)))}.`);
+        flash(`Bet placed: A$$${Bets.money(Math.floor(Number(stake)))} to win A$$${Bets.money(r.toWin - Math.floor(Number(stake)))}.`);
         slip = []; stake = "";
       } catch (e) { flash(e.message, true); }
       busy = false; load();

@@ -10,8 +10,8 @@ export async function onRequestPost({ request, env }) {
   const stake = Math.floor(Number(body.stake));
   if (!ids.length) return fail("Pick at least one line.");
   if (ids.length > MAX_LEGS) return fail(`Parlays are capped at ${MAX_LEGS} legs.`);
-  if (!(stake >= 1)) return fail("Stake must be at least 1 ASSDollar.");
-  if (stake > user.balance) return fail("You don't have enough ASSDollars for that stake.");
+  if (!(stake >= 1)) return fail("Stake must be at least A$$1.");
+  if (stake > user.balance) return fail("You don't have enough A$$ for that stake.");
   const { results: rows } = await env.DB.prepare(
     `SELECT s.id, s.side, s.odds, s.label, m.id AS market_id, m.kind, m.series, m.lock_at, m.status, m.data, m.title
      FROM selections s JOIN markets m ON m.id = s.market_id WHERE s.id IN (${ids.map(() => "?").join(",")})`).bind(...ids).all();
@@ -27,7 +27,7 @@ export async function onRequestPost({ request, env }) {
   }
   const odds = Math.round(rows.reduce((p, r) => p * r.odds, 1) * 1000) / 1000;
   const debit = await env.DB.prepare("UPDATE users SET balance = balance - ? WHERE id = ? AND balance >= ? AND banned = 0").bind(stake, user.id, stake).run();
-  if (!debit.meta.changes) return fail("You don't have enough ASSDollars for that stake.");
+  if (!debit.meta.changes) return fail("You don't have enough A$$ for that stake.");
   try {
     const ins = await env.DB.prepare("INSERT INTO bets (user_id, stake, odds, created_at) VALUES (?, ?, ?, ?)").bind(user.id, stake, odds, now).run();
     const betId = ins.meta.last_row_id;
