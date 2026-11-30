@@ -1,4 +1,4 @@
-import { ensureSchema, currentUser, isAdmin, readJson, json, fail, ownSeriesBlocked, MAX_LEGS, MAX_PER_SERIES } from "../../lib/bets.js";
+import { ensureSchema, currentUser, isAdmin, readJson, json, fail, ownSeriesBlocked, myTeamsBySeries, MAX_LEGS, MAX_PER_SERIES } from "../../lib/bets.js";
 
 export async function onRequestPost({ request, env }) {
   let body;
@@ -18,9 +18,10 @@ export async function onRequestPost({ request, env }) {
      FROM selections s JOIN markets m ON m.id = s.market_id WHERE s.id IN (${ids.map(() => "?").join(",")})`).bind(...ids).all();
   if (rows.length !== ids.length) return fail("One of those lines no longer exists. Refresh and try again.");
   const now = Date.now();
+  const myTeam = await myTeamsBySeries(env, user, [...new Set(rows.map(r => r.series))]);
   for (const r of rows) {
     if (r.status !== "open" || r.lock_at <= now) return fail(`Betting is closed on "${r.title}".`);
-    if (ownSeriesBlocked(user, { kind: r.kind, data: r.data }, r)) { const d = JSON.parse(r.data); return fail(`You're playing in ${d.a.name} vs ${d.b.name}, so in that series you can only back your own team to win.`); }
+    if (ownSeriesBlocked(myTeam[r.series], { kind: r.kind, data: r.data }, r)) { const d = JSON.parse(r.data); return fail(`You're playing in ${d.a.name} vs ${d.b.name}, so in that series you can only back your own team to win.`); }
   }
   if (rows.length > 1) {
     if (new Set(rows.map(r => r.market_id)).size !== rows.length) return fail("A parlay can't have both sides of the same line.");

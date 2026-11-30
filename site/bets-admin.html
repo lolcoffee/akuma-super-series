@@ -39,6 +39,7 @@
     <section>
       <h2>3. Bettors</h2>
       <p class="sub">New bettors can’t place bets until you set their IGN here (or mark them as a third party if they aren’t playing). Linking their IGN also applies the own-series rule to them. Grants can be negative.</p>
+      <div class="tools"><button class="btn ghost" id="sync">Link IGNs from the sheet</button><span class="sub">Matches the Discord column of the Player IDs tab (Discord usernames or user IDs). New bettors listed there are also linked automatically when they log in.</span></div>
       <div id="us" class="scroll"></div>
     </section>
   </div>
@@ -179,6 +180,7 @@
     try { gen = await buildLines(); $("genNote").textContent = `${gen.length} upcoming series.`; renderGen(); }
     catch (e) { $("genNote").textContent = ""; flash("Couldn’t build lines: " + e.message, true); }
   };
+  $("sync").onclick = async () => { try { const r = await Bets.api("/api/admin/sync", {}); flash(r.linked ? `Linked ${r.linked} bettor${r.linked === 1 ? "" : "s"} from the sheet.` : "Nobody new to link (no matching Discord names in the Player IDs tab)."); load(); } catch (e) { flash(e.message, true); } };
   $("settle").onclick = async () => { try { const r = await Bets.api("/api/admin/settle", {}); flash(`Settled ${r.settledMarkets || 0} lines and ${r.settledBets || 0} bets.`); load(); } catch (e) { flash(e.message, true); } };
 
   // ---------- existing lines ----------
@@ -219,7 +221,7 @@
     if (!A.users.length) { $("us").innerHTML = `<p class="note">Nobody has logged in yet.</p>`; return; }
     A.users.sort((a, b) => (a.approved - b.approved) || a.name.localeCompare(b.name));
     $("us").innerHTML = `<table class="adm"><tr><th>Bettor</th><th class="num">Balance</th><th class="num">Open</th><th class="num">Bets</th><th>Plays as</th><th>Grant</th><th></th></tr>` + A.users.map(u => `<tr>
-      <td>${u.avatar ? `<img class="av sm" src="${esc(u.avatar)}" alt="">` : ""}${esc(u.name)}${u.approved ? "" : ' <span class="st e">needs IGN</span>'} <span class="sub">${esc(u.id)}</span></td>
+      <td>${u.avatar ? `<img class="av sm" src="${esc(u.avatar)}" alt="">` : ""}${esc(u.name)}${u.approved ? "" : ' <span class="st e">needs IGN</span>'} <span class="sub">${u.username ? "@" + esc(u.username) + " · " : ""}${esc(u.id)}</span></td>
       <td class="num">${Bets.money(u.balance)}</td><td class="num">${Bets.money(u.pending)}</td><td class="num">${u.bets}</td>
       <td><select data-player="${esc(u.id)}"><option value="">Needs IGN (can't bet)</option><option value="__spectator__"${u.approved && !u.player ? " selected" : ""}>Third party (not playing)</option>${players.map(p => `<option value="${esc(p.id)}"${p.id === u.player ? " selected" : ""}>${esc(p.id)} · ${esc(p.team)}</option>`).join("")}</select></td>
       <td><input type="number" step="1" data-grant="${esc(u.id)}" placeholder="+/-"> <button class="mini" data-give="${esc(u.id)}">Give</button></td>
