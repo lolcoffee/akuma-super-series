@@ -10,7 +10,7 @@ export async function onRequestGet({ request, env }) {
        COUNT(CASE WHEN b.status = 'lost' THEN 1 END) AS lost,
        COALESCE(SUM(CASE WHEN b.status IN ('won','lost') THEN b.payout - b.stake END), 0) AS profit,
        COALESCE(MAX(CASE WHEN b.status = 'won' THEN b.payout - b.stake END), 0) AS best,
-       COALESCE(SUM(b.stake), 0) AS wagered
+       COALESCE(SUM(CASE WHEN b.status <> 'cancelled' THEN b.stake END), 0) AS wagered
      FROM users u LEFT JOIN bets b ON b.user_id = u.id WHERE u.banned = 0
      GROUP BY u.id ORDER BY (u.balance + pending) DESC, u.name LIMIT 500`).all();
   return json({ me: await sessionUid(request, env), board });

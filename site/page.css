@@ -123,3 +123,5 @@ tr.me td { background:#1f1b24; }
 table.lb td { padding:10px 8px; }
 table.lb .rank { font-weight:700; color:var(--muted); width:40px; }
 table.lb tr.top1 .rank { color:#f2c94c; } table.lb tr.top2 .rank { color:#c9cdd4; } table.lb tr.top3 .rank { color:#d08b4f; }
+.mybet .mini { background:#24212a; color:var(--text); border:1px solid var(--line); border-radius:6px; padding:3px 10px; font:inherit; font-size:12px; font-weight:600; cursor:pointer; white-space:nowrap; }
+.mybet .mini:hover { border-color:var(--accent); color:#fff; }

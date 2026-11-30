@@ -27,7 +27,7 @@
         <ul>
           <li>Everyone starts with <b>A$$1,000</b>, and can collect <b>A$$200</b> more each week.</li>
           <li>Pick one line for a straight bet, or several for a parlay: up to 8 legs, at most 3 from the same series, and only one prop per player.</li>
-          <li>Betting on a series closes when it’s scheduled to start.</li>
+          <li>Betting on a series closes when it’s scheduled to start. Until then you can cancel any open bet from “My bets” and get your stake back.</li>
           <li>Moneylines pay on the series winner. Props are a player’s per-game average across the series (Bo1s are one game).</li>
           <li>Players in a series can only back their own team to win in that series: no props and no betting against yourself.</li>
           <li>Bets settle automatically once results and stats are in the tournament sheet.</li>
@@ -169,10 +169,18 @@
     if (!S.me) return;
     const L = S.myBets;
     const tag = b => b.status === "won" ? `<span class="w">Won ${Bets.money(b.payout)}</span>` : b.status === "lost" ? `<span class="l">Lost</span>`
-      : b.status === "void" ? `<span class="sub">Void, stake back</span>` : `<span class="sub">Open</span>`;
+      : b.status === "void" ? `<span class="sub">Void, stake back</span>` : b.status === "cancelled" ? `<span class="sub">Cancelled, stake back</span>`
+      : b.legs.every(l => l.open) ? `<button class="mini" data-cancel="${b.id}">Cancel bet</button>` : `<span class="sub">Open</span>`;
     $("mine").innerHTML = `<h2>My bets</h2>` + (L.length ? L.map(b => `<div class="mybet"><div class="top"><b>${Bets.money(b.stake)} @ ${Bets.american(b.odds)}${b.legs.length > 1 ? ` · ${b.legs.length}-leg parlay` : ""}</b>${tag(b)}</div>
       ${b.legs.map(l => `<p class="sub">${l.result === "win" ? "✓ " : l.result === "loss" ? "✗ " : ""}${esc(l.title)}: ${esc(l.label)} (${Bets.american(l.odds)})</p>`).join("")}</div>`).join("")
       : `<p class="note">No bets yet.</p>`);
+    $("mine").querySelectorAll("[data-cancel]").forEach(btn => btn.onclick = async () => {
+      if (!confirm("Cancel this bet? Your stake comes straight back.")) return;
+      btn.disabled = true;
+      try { const r = await Bets.api("/api/cancel", { betId: Number(btn.dataset.cancel) }); flash(`Bet cancelled: A$$${Bets.money(r.refunded)} back in your balance.`); }
+      catch (e) { flash(e.message, true); }
+      load();
+    });
   }
 
   load();

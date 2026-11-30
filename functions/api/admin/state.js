@@ -10,9 +10,9 @@ export async function onRequestGet({ request, env }) {
   const { results: markets } = await env.DB.prepare("SELECT * FROM markets WHERE status <> 'deleted' ORDER BY lock_at DESC, id LIMIT 600").all();
   const ids = new Set(markets.map(m => m.id));
   const { results: allSel } = await env.DB.prepare(
-    `SELECT s.*, COUNT(l.bet_id) AS bets, COALESCE(SUM(b.stake), 0) AS handle FROM selections s
+    `SELECT s.*, COUNT(b.id) AS bets, COALESCE(SUM(b.stake), 0) AS handle FROM selections s
      JOIN markets m ON m.id = s.market_id AND m.status <> 'deleted'
-     LEFT JOIN bet_legs l ON l.selection_id = s.id LEFT JOIN bets b ON b.id = l.bet_id GROUP BY s.id`).all();
+     LEFT JOIN bet_legs l ON l.selection_id = s.id LEFT JOIN bets b ON b.id = l.bet_id AND b.status <> 'cancelled' GROUP BY s.id`).all();
   const selections = allSel.filter(s => ids.has(s.market_id));
   return json({ users, markets: markets.map(m => ({ ...m, data: JSON.parse(m.data) })), selections });
 }
