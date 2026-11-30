@@ -8,9 +8,10 @@ export async function onRequestGet({ request, env }) {
   const since = Date.now() - 4 * 864e5;
   const { results: markets } = await env.DB.prepare(
     "SELECT id, kind, series, title, lock_at, status, data FROM markets WHERE status IN ('open','locked') OR (status = 'settled' AND settled_at > ?) ORDER BY lock_at, id").bind(since).all();
-  const ids = markets.map(m => m.id);
-  let selections = [];
-  if (ids.length) selections = (await env.DB.prepare(`SELECT * FROM selections WHERE market_id IN (${ids.map(() => "?").join(",")})`).bind(...ids).all()).results;
+  // D1 allows at most 100 bound values per query, so join instead of listing market ids.
+  const { results: selections } = await env.DB.prepare(
+    `SELECT s.* FROM selections s JOIN markets m ON m.id = s.market_id
+     WHERE m.status IN ('open','locked') OR (m.status = 'settled' AND m.settled_at > ?)`).bind(since).all();
   const { results: board } = await env.DB.prepare(
     `SELECT u.id, u.name, u.avatar, u.balance, COALESCE(SUM(CASE WHEN b.status = 'open' THEN b.stake END), 0) AS pending,
        COUNT(CASE WHEN b.status = 'won' THEN 1 END) AS won, COUNT(CASE WHEN b.status = 'lost' THEN 1 END) AS lost
