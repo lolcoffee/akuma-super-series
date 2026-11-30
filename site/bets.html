@@ -29,7 +29,7 @@
         <h2>How it works</h2>
         <ul>
           <li>Everyone starts with <b>A$$1,000</b>, and can collect <b>A$$200</b> more each week.</li>
-          <li>Pick one line for a straight bet, or several for a parlay (one leg per series, up to 8).</li>
+          <li>Pick one line for a straight bet, or several for a parlay: up to 8 legs, at most 3 from the same series, and only one prop per player.</li>
           <li>Betting on a series closes when it’s scheduled to start.</li>
           <li>Moneylines pay on the series winner. Props are a player’s per-game average across the series (Bo1s are one game).</li>
           <li>Players in a series can only back their own team to win in that series: no props and no betting against yourself.</li>
@@ -139,12 +139,16 @@
     const legs = slip.map(id => sel[id]);
     const odds = legs.reduce((p, s) => p * s.odds, 1);
     const st = Math.floor(Number(stake)) || 0;
-    const series = new Set(legs.map(s => mkt[s.market_id].series));
-    const clash = legs.length > 1 && series.size < legs.length;
+    const perSeries = {}, perPlayer = {};
+    legs.forEach(s => { const m = mkt[s.market_id]; perSeries[m.series] = (perSeries[m.series] || 0) + 1;
+      if (m.kind === "prop") { const p = m.data.player.toLowerCase(); perPlayer[p] = (perPlayer[p] || 0) + 1; } });
+    const clash = legs.length < 2 ? "" : legs.length > 8 ? "A parlay can have at most 8 legs."
+      : Object.values(perSeries).some(n => n > 3) ? "A parlay can have at most 3 legs from the same series."
+      : Object.values(perPlayer).some(n => n > 1) ? "A parlay can only have one prop per player." : "";
     $("slip").innerHTML = `<h2>Bet slip ${legs.length > 1 ? `<span class="badge">${legs.length}-leg parlay</span>` : ""}</h2>
       ${legs.length ? legs.map(s => `<div class="leg"><div><small>${esc(mkt[s.market_id].title)}</small><b>${esc(s.label)}</b></div><span>${Bets.american(s.odds)}</span><button class="x" data-x="${s.id}" aria-label="Remove">×</button></div>`).join("")
         : `<p class="note">Click any odds to add them here.</p>`}
-      ${clash ? `<p class="flash bad">Parlay legs must each come from a different series.</p>` : ""}
+      ${clash ? `<p class="flash bad">${clash}</p>` : ""}
       ${legs.length ? `<label class="stake">Stake <input id="stake" type="number" min="1" step="1" inputmode="numeric" value="${esc(stake)}" placeholder="0"></label>
         <p class="sub">Odds ${Bets.american(odds)} · To win <b id="towin">${Bets.money(st * odds - st)}</b> · Payout <b id="payout">${Bets.money(st * odds)}</b></p>
         <button class="btn" id="place"${busy || clash ? " disabled" : ""}>${legs.length > 1 ? "Place parlay" : "Place bet"}</button>

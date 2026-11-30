@@ -1,4 +1,4 @@
-import { ensureSchema, currentUser, readJson, json, fail, ownSeriesBlocked, MAX_LEGS } from "../../lib/bets.js";
+import { ensureSchema, currentUser, readJson, json, fail, ownSeriesBlocked, MAX_LEGS, MAX_PER_SERIES } from "../../lib/bets.js";
 
 export async function onRequestPost({ request, env }) {
   let body;
@@ -23,7 +23,13 @@ export async function onRequestPost({ request, env }) {
   }
   if (rows.length > 1) {
     if (new Set(rows.map(r => r.market_id)).size !== rows.length) return fail("A parlay can't have both sides of the same line.");
-    if (new Set(rows.map(r => r.series)).size !== rows.length) return fail("Parlay legs must each come from a different series.");
+    const perSeries = {}, perPlayer = {};
+    for (const r of rows) {
+      perSeries[r.series] = (perSeries[r.series] || 0) + 1;
+      if (r.kind === "prop") { const p = JSON.parse(r.data).player.toLowerCase(); perPlayer[p] = (perPlayer[p] || 0) + 1; }
+    }
+    if (Object.values(perSeries).some(n => n > MAX_PER_SERIES)) return fail(`A parlay can have at most ${MAX_PER_SERIES} legs from the same series.`);
+    if (Object.values(perPlayer).some(n => n > 1)) return fail("A parlay can only have one prop per player.");
   }
   const odds = Math.round(rows.reduce((p, r) => p * r.odds, 1) * 1000) / 1000;
   const debit = await env.DB.prepare("UPDATE users SET balance = balance - ? WHERE id = ? AND balance >= ? AND banned = 0").bind(stake, user.id, stake).run();
