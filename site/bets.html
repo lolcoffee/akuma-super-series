@@ -77,13 +77,15 @@
       ${me.allowanceReady ? `<button class="btn ghost" id="allow">Collect weekly A$$200</button>` : `<span class="note">Weekly A$$200 collected</span>`}
       ${me.player ? `<span class="note">Playing as ${esc(me.player.split("#")[0])}</span>` : ""}
       ${me.admin ? `<a class="btn ghost" href="/bets-admin">Admin</a>` : ""}
-      <button class="btn ghost" id="out">Log out</button>`;
+      <button class="btn ghost" id="out">Log out</button>
+      ${me.approved ? "" : `<p class="flash bad" style="flex-basis:100%;margin-top:4px">You’re logged in, but you can’t bet yet: an admin needs to link your account to your IGN first. Ask in the Discord.</p>`}`;
     if ($("allow")) $("allow").onclick = async () => { try { const r = await Bets.api("/api/allowance", {}); flash(`+A$$${r.amount} collected.`); load(); } catch (e) { flash(e.message, true); } };
     $("out").onclick = async () => { await Bets.api("/api/auth/logout", {}); location.reload(); };
   }
 
   function pick(id) {
     if (!S.me) { flash("Log in with Discord to bet.", true); return; }
+    if (!S.me.approved) { flash("You can’t bet until an admin links your account to your IGN.", true); return; }
     const s = sel[id], m = mkt[s.market_id];
     if (slip.includes(id)) slip = slip.filter(x => x !== id);
     else {

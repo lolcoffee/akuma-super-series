@@ -14,7 +14,7 @@
   .mini { background:#24212a; color:var(--text); border:0; border-radius:6px; padding:4px 9px; font:inherit; font-size:12px; cursor:pointer; margin:1px; }
   .mini.red { background:#3a1c1f; }
   .gs { margin-top:18px; } .gs h3 { font-size:16px; margin-bottom:6px; }
-  select { background:#221f27; color:var(--text); border:1px solid var(--line); border-radius:6px; font:inherit; font-size:13px; padding:4px; max-width:190px; }
+  select { background:#221f27; color:var(--text); border:1px solid var(--line); border-radius:6px; font:inherit; font-size:13px; padding:4px; max-width:230px; }
 </style>
 </head>
 <body>
@@ -38,7 +38,7 @@
     </section>
     <section>
       <h2>3. Bettors</h2>
-      <p class="sub">Link a bettor to the player they are so the own-series rule applies to them. Grants can be negative.</p>
+      <p class="sub">New bettors can’t place bets until you set their IGN here (or mark them as a third party if they aren’t playing). Linking their IGN also applies the own-series rule to them. Grants can be negative.</p>
       <div id="us" class="scroll"></div>
     </section>
   </div>
@@ -217,14 +217,15 @@
     ST = ST || await loadStats().catch(() => null);
     const players = ST ? Object.values(ST.players).filter(p => p.stats.gp || p.type !== "Sub").sort((a, b) => a.id.localeCompare(b.id)) : [];
     if (!A.users.length) { $("us").innerHTML = `<p class="note">Nobody has logged in yet.</p>`; return; }
+    A.users.sort((a, b) => (a.approved - b.approved) || a.name.localeCompare(b.name));
     $("us").innerHTML = `<table class="adm"><tr><th>Bettor</th><th class="num">Balance</th><th class="num">Open</th><th class="num">Bets</th><th>Plays as</th><th>Grant</th><th></th></tr>` + A.users.map(u => `<tr>
-      <td>${u.avatar ? `<img class="av sm" src="${esc(u.avatar)}" alt="">` : ""}${esc(u.name)} <span class="sub">${esc(u.id)}</span></td>
+      <td>${u.avatar ? `<img class="av sm" src="${esc(u.avatar)}" alt="">` : ""}${esc(u.name)}${u.approved ? "" : ' <span class="st e">needs IGN</span>'} <span class="sub">${esc(u.id)}</span></td>
       <td class="num">${Bets.money(u.balance)}</td><td class="num">${Bets.money(u.pending)}</td><td class="num">${u.bets}</td>
-      <td><select data-player="${esc(u.id)}"><option value="">(not a player)</option>${players.map(p => `<option value="${esc(p.id)}"${p.id === u.player ? " selected" : ""}>${esc(p.id)} · ${esc(p.team)}</option>`).join("")}</select></td>
+      <td><select data-player="${esc(u.id)}"><option value="">Needs IGN (can't bet)</option><option value="__spectator__"${u.approved && !u.player ? " selected" : ""}>Third party (not playing)</option>${players.map(p => `<option value="${esc(p.id)}"${p.id === u.player ? " selected" : ""}>${esc(p.id)} · ${esc(p.team)}</option>`).join("")}</select></td>
       <td><input type="number" step="1" data-grant="${esc(u.id)}" placeholder="+/-"> <button class="mini" data-give="${esc(u.id)}">Give</button></td>
       <td><button class="mini${u.banned ? "" : " red"}" data-ban="${esc(u.id)}" data-v="${u.banned ? 0 : 1}">${u.banned ? "Unban" : "Ban"}</button></td></tr>`).join("") + `</table>`;
     const call = async body => { try { await Bets.api("/api/admin/user", body); flash("Saved."); load(); } catch (e) { flash(e.message, true); } };
-    $("us").querySelectorAll("[data-player]").forEach(s => s.onchange = () => { const p = ST.players[s.value]; call({ id: s.dataset.player, player: s.value || null, playerTeam: p ? p.team : null }); });
+    $("us").querySelectorAll("[data-player]").forEach(s => s.onchange = () => { const p = ST.players[s.value]; call({ id: s.dataset.player, player: s.value || "", playerTeam: p ? p.team : null }); });
     $("us").querySelectorAll("[data-give]").forEach(b => b.onclick = () => { const v = Math.trunc(Number($("us").querySelector(`[data-grant="${b.dataset.give}"]`).value)); if (v) call({ id: b.dataset.give, grant: v }); });
     $("us").querySelectorAll("[data-ban]").forEach(b => b.onclick = () => call({ id: b.dataset.ban, banned: b.dataset.v === "1" }));
   }

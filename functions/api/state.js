@@ -15,7 +15,7 @@ export async function onRequestGet({ request, env }) {
   let me = null, myBets = [];
   if (user) {
     me = { id: user.id, name: user.name, avatar: user.avatar, balance: user.balance, player: user.player, playerTeam: user.player_team,
-      banned: !!user.banned, allowanceReady: user.allowance_week !== weekKey(), admin: isAdmin(env, user.id) };
+      banned: !!user.banned, approved: !!user.approved || isAdmin(env, user.id), allowanceReady: user.allowance_week !== weekKey(), admin: isAdmin(env, user.id) };
     const { results: rows } = await env.DB.prepare(
       `SELECT b.id, b.stake, b.odds, b.status, b.payout, b.created_at, s.label, s.result, l.odds AS leg_odds, m.title, m.status AS m_status, m.lock_at
        FROM bets b JOIN bet_legs l ON l.bet_id = b.id JOIN selections s ON s.id = l.selection_id JOIN markets m ON m.id = s.market_id

@@ -1,4 +1,4 @@
-import { ensureSchema, currentUser, readJson, json, fail, ownSeriesBlocked, MAX_LEGS, MAX_PER_SERIES } from "../../lib/bets.js";
+import { ensureSchema, currentUser, isAdmin, readJson, json, fail, ownSeriesBlocked, MAX_LEGS, MAX_PER_SERIES } from "../../lib/bets.js";
 
 export async function onRequestPost({ request, env }) {
   let body;
@@ -6,6 +6,7 @@ export async function onRequestPost({ request, env }) {
   const user = await currentUser(request, env);
   if (!user) return fail("Log in with Discord to bet.", 401);
   if (user.banned) return fail("Your account can't place bets.", 403);
+  if (!user.approved && !isAdmin(env, user.id)) return fail("You can't bet until an admin links your account to your IGN. Ask in the Discord.", 403);
   const ids = [...new Set((body.legs || []).map(Number).filter(Number.isInteger))];
   const stake = Math.floor(Number(body.stake));
   if (!ids.length) return fail("Pick at least one line.");
