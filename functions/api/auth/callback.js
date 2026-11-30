@@ -22,7 +22,7 @@ export async function onRequestGet({ request, env }) {
   await env.DB.prepare(`INSERT INTO users (id, name, username, avatar, balance, created_at) VALUES (?, ?, ?, ?, ?, ?)
     ON CONFLICT(id) DO UPDATE SET name = excluded.name, username = excluded.username, avatar = excluded.avatar`).bind(d.id, name, d.username, avatar, START_BALANCE, Date.now()).run();
   // Auto-link to their Riot ID if the Player IDs tab lists this Discord account.
-  try { const u = await env.DB.prepare("SELECT * FROM users WHERE id = ?").bind(d.id).first(); await syncDiscordLinks(env, [u]); } catch (e) { /* sheet hiccup: admin can link by hand */ }
+  try { const u = await env.DB.prepare("SELECT * FROM users WHERE id = ?").bind(d.id).first(); await syncDiscordLinks(env, [u], { fresh: true }); } catch (e) { /* sheet hiccup: admin can link by hand */ }
   const headers = new Headers({ location: "/bets" });
   headers.append("set-cookie", setCookie("assd_s", await makeSession(env, d.id), 30 * 86400));
   headers.append("set-cookie", setCookie("assd_st", "", 0));
