@@ -12,10 +12,6 @@ export async function onRequestGet({ request, env }) {
   const { results: selections } = await env.DB.prepare(
     `SELECT s.* FROM selections s JOIN markets m ON m.id = s.market_id
      WHERE m.status IN ('open','locked') OR (m.status = 'settled' AND m.settled_at > ?)`).bind(since).all();
-  const { results: board } = await env.DB.prepare(
-    `SELECT u.id, u.name, u.avatar, u.balance, COALESCE(SUM(CASE WHEN b.status = 'open' THEN b.stake END), 0) AS pending,
-       COUNT(CASE WHEN b.status = 'won' THEN 1 END) AS won, COUNT(CASE WHEN b.status = 'lost' THEN 1 END) AS lost
-     FROM users u LEFT JOIN bets b ON b.user_id = u.id WHERE u.banned = 0 GROUP BY u.id ORDER BY (u.balance + pending) DESC LIMIT 100`).all();
   let me = null, myBets = [];
   if (user) {
     me = { id: user.id, name: user.name, avatar: user.avatar, balance: user.balance, player: user.player, playerTeam: user.player_team,
@@ -31,5 +27,5 @@ export async function onRequestGet({ request, env }) {
     }
     myBets = Object.values(by).sort((a, b) => b.id - a.id).slice(0, 60);
   }
-  return json({ now: Date.now(), me, markets: markets.map(m => ({ ...m, data: JSON.parse(m.data) })), selections, board, myBets, loginReady: !!env.DISCORD_CLIENT_ID });
+  return json({ now: Date.now(), me, markets: markets.map(m => ({ ...m, data: JSON.parse(m.data) })), selections, myBets, loginReady: !!env.DISCORD_CLIENT_ID });
 }

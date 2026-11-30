@@ -117,3 +117,9 @@ tr.me td { background:#1f1b24; }
 .howto ul { padding-left:18px; color:var(--muted); font-size:14px; }
 .howto li { margin-bottom:6px; }
 @media (max-width:900px){ .book { grid-template-columns:1fr; } .slipcol { position:static; } .mlrow { grid-template-columns:1fr; } }
+.subnav { display:flex; gap:6px; margin:4px 0 18px; }
+.subnav a { background:#24212a; color:var(--muted); text-decoration:none; border-radius:999px; padding:6px 14px; font-size:14px; font-weight:600; }
+.subnav a.on, .subnav a:hover { background:var(--accent); color:#fff; }
+table.lb td { padding:10px 8px; }
+table.lb .rank { font-weight:700; color:var(--muted); width:40px; }
+table.lb tr.top1 .rank { color:#f2c94c; } table.lb tr.top2 .rank { color:#c9cdd4; } table.lb tr.top3 .rank { color:#d08b4f; }

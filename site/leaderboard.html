@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Leaderboard – The ASS Book – Akuma Super Series</title>
+<link rel="stylesheet" href="/page.css">
+</head>
+<body>
+<main class="wide">
+  <nav><a href="/">Home</a><a href="/schedule">Schedule &amp; Results</a><a href="/teams">Teams</a><a href="/stats">Stats</a><a class="on" href="/bets">Betting</a><a href="/rules">Rulebook</a></nav>
+  <div class="tag">The ASS Book</div>
+  <h1>Leaderboard</h1>
+  <div class="subnav"><a href="/bets">Lines</a><a class="on" href="/leaderboard">Leaderboard</a></div>
+  <section>
+    <div class="filters" id="sort"></div>
+    <div id="lb" class="scroll"><p class="note">Loading…</p></div>
+    <p class="sub" style="margin-top:10px">Bankroll is balance plus A$$ riding on open bets. Bet profit only counts settled bets, so weekly allowances don’t inflate it. Biggest win is the most A$$ won on a single bet.</p>
+  </section>
+</main>
+<footer>
+  A$$ have no cash value and can’t be bought, sold or exchanged. Akuma Super Series is not endorsed by Riot Games and does not reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games and all associated properties are trademarks or registered trademarks of Riot Games, Inc.
+</footer>
+<script src="/data.js"></script>
+<script src="/bets.js"></script>
+<script>
+(async () => {
+  const el = document.getElementById("lb"), sortEl = document.getElementById("sort");
+  let D;
+  try { D = await Bets.api("/api/leaderboard"); } catch (e) { el.innerHTML = `<p class="note">${esc(e.message)}</p>`; return; }
+  const rows = D.board.map(u => ({ ...u, bankroll: u.balance + u.pending, settled: u.won + u.lost, rate: u.won + u.lost ? u.won / (u.won + u.lost) : null }));
+  const SORTS = { bankroll: "Bankroll", profit: "Bet profit", best: "Biggest win", rate: "Win %", wagered: "Most wagered" };
+  let by = "bankroll";
+  const sign = n => (n > 0 ? "+" : n < 0 ? "−" : "") + Bets.money(Math.abs(n));
+  function draw() {
+    sortEl.innerHTML = Object.entries(SORTS).map(([k, l]) => `<button data-k="${k}" class="${k === by ? "on" : ""}">${l}</button>`).join("");
+    sortEl.querySelectorAll("button").forEach(b => b.onclick = () => { by = b.dataset.k; draw(); });
+    if (!rows.length) { el.innerHTML = `<p class="note">Nobody has logged in yet.</p>`; return; }
+    const list = [...rows].sort((a, b) => (b[by] ?? -1) - (a[by] ?? -1) || b.bankroll - a.bankroll);
+    el.innerHTML = `<table class="lb"><tr><th>#</th><th>Bettor</th><th class="num">Bankroll</th><th class="num">Open</th><th class="num">W–L</th><th class="num">Win %</th><th class="num">Bet profit</th><th class="num">Biggest win</th></tr>` +
+      list.map((u, i) => `<tr class="${u.id === D.me ? "me" : ""}${i < 3 ? " top" + (i + 1) : ""}">
+        <td class="rank">${i + 1}</td>
+        <td>${u.avatar ? `<img class="av sm" src="${esc(u.avatar)}" alt="">` : ""}${esc(u.name)}${u.id === D.me ? ' <span class="badge">you</span>' : ""}</td>
+        <td class="num"><b>A$$${Bets.money(u.bankroll)}</b></td>
+        <td class="num">${u.open ? `${u.open} · A$$${Bets.money(u.pending)}` : "–"}</td>
+        <td class="num">${u.won}–${u.lost}</td>
+        <td class="num">${u.rate == null ? "–" : Math.round(u.rate * 100) + "%"}</td>
+        <td class="num ${u.profit > 0 ? "w" : u.profit < 0 ? "l" : ""}">${u.settled ? sign(u.profit) : "–"}</td>
+        <td class="num">${u.best ? "A$$" + Bets.money(u.best) : "–"}</td></tr>`).join("") + `</table>`;
+  }
+  draw();
+})();
+</script>
+</body>
+</html>

@@ -11,16 +11,13 @@
   <nav><a href="/">Home</a><a href="/schedule">Schedule &amp; Results</a><a href="/teams">Teams</a><a href="/stats">Stats</a><a class="on" href="/bets">Betting</a><a href="/rules">Rulebook</a></nav>
   <div class="tag">Akuma Super Series</div>
   <h1>The ASS Book</h1>
+  <div class="subnav"><a class="on" href="/bets">Lines</a><a href="/leaderboard">Leaderboard</a></div>
   <p class="lead">Bet A$$ on ASSDIC series: moneylines, player props and parlays. It’s play money only: nothing to buy, nothing to cash out, just bragging rights.</p>
   <div id="acct" class="acct"><p class="note">Loading…</p></div>
   <div id="flash"></div>
   <div class="book">
     <div class="board">
       <div id="lines"></div>
-      <section>
-        <h2>Leaderboard</h2>
-        <div id="lb" class="scroll"><p class="note">Loading…</p></div>
-      </section>
     </div>
     <aside class="slipcol">
       <section class="slip" id="slip"></section>
@@ -65,7 +62,7 @@
   }
   const open = m => m.status === "open" && m.lock_at > Date.now();
 
-  function render() { acct(); lines(); slipBox(); mine(); board(); }
+  function render() { acct(); lines(); slipBox(); mine(); }
 
   function acct() {
     const me = S.me;
@@ -176,15 +173,6 @@
     $("mine").innerHTML = `<h2>My bets</h2>` + (L.length ? L.map(b => `<div class="mybet"><div class="top"><b>${Bets.money(b.stake)} @ ${Bets.american(b.odds)}${b.legs.length > 1 ? ` · ${b.legs.length}-leg parlay` : ""}</b>${tag(b)}</div>
       ${b.legs.map(l => `<p class="sub">${l.result === "win" ? "✓ " : l.result === "loss" ? "✗ " : ""}${esc(l.title)}: ${esc(l.label)} (${Bets.american(l.odds)})</p>`).join("")}</div>`).join("")
       : `<p class="note">No bets yet.</p>`);
-  }
-
-  function board() {
-    const rows = S.board;
-    if (!rows.length) { $("lb").innerHTML = `<p class="note">Nobody has logged in yet.</p>`; return; }
-    $("lb").innerHTML = `<table><tr><th>#</th><th>Bettor</th><th class="num">Bankroll</th><th class="num">Open</th><th class="num">W–L</th></tr>` +
-      rows.map((u, i) => `<tr${S.me && u.id === S.me.id ? ' class="me"' : ""}><td>${i + 1}</td><td>${u.avatar ? `<img class="av sm" src="${esc(u.avatar)}" alt="">` : ""}${esc(u.name)}</td>
-        <td class="num">${Bets.money(u.balance + u.pending)}</td><td class="num">${Bets.money(u.pending)}</td><td class="num">${u.won}–${u.lost}</td></tr>`).join("") + `</table>
-      <p class="sub" style="margin-top:8px">Bankroll = balance plus money riding on open bets.</p>`;
   }
 
   load();
