@@ -116,7 +116,12 @@
         <h2>${teamLogo(A.code, "sm")}${esc(A.name)} <span class="vs">vs</span> ${esc(B.name)}${teamLogo(B.code, "sm")}</h2>
         <p class="sub">${Bets.when(any.lock_at)}</p></div>${state}</div>`;
       if (ml) h += `<div class="mlrow">${sels(ml).map(s => btn(s, ml)).join("")}</div>`;
-      const props = ms.filter(m => m.kind === "prop");
+      const RO = { TOP: 0, JUNGLE: 1, MID: 2, ADC: 3, SUPPORT: 4 }, SO = { k: 0, d: 1, a: 2 };
+      // Group props by team (series order), then role, then kills/deaths/assists, whenever each line was published.
+      const props = ms.filter(m => m.kind === "prop").sort((x, y) =>
+        (x.data.team === A.code ? 0 : 1) - (y.data.team === A.code ? 0 : 1)
+        || (RO[String(x.data.role).toUpperCase()] ?? 9) - (RO[String(y.data.role).toUpperCase()] ?? 9)
+        || String(x.data.player).localeCompare(String(y.data.player)) || (SO[x.data.stat] ?? 9) - (SO[y.data.stat] ?? 9));
       if (props.length) {
         const rows = props.map(m => {
           const pd = m.data, ss = sels(m);
