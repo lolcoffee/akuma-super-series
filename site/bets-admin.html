@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Betting admin – Akuma Super Series</title>
+<link rel="stylesheet" href="/page.css">
+<style>
+  .gen td, .gen th, .adm td, .adm th { padding:5px 6px; font-size:14px; vertical-align:middle; }
+  .gen input[type=text], .adm input[type=text], .adm input[type=number] { width:76px; background:#221f27; border:1px solid var(--line); border-radius:6px; color:var(--text); font:inherit; font-size:13px; padding:4px 6px; }
+  .gen input.line { width:56px; }
+  .tools { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:12px; }
+  .mini { background:#24212a; color:var(--text); border:0; border-radius:6px; padding:4px 9px; font:inherit; font-size:12px; cursor:pointer; margin:1px; }
+  .mini.red { background:#3a1c1f; }
+  .gs { margin-top:18px; } .gs h3 { font-size:16px; margin-bottom:6px; }
+  select { background:#221f27; color:var(--text); border:1px solid var(--line); border-radius:6px; font:inherit; font-size:13px; padding:4px; max-width:190px; }
+</style>
+</head>
+<body>
+<main class="wide">
+  <nav><a href="/">Home</a><a href="/bets">Betting</a><a class="on" href="/bets-admin">Betting admin</a></nav>
+  <div class="tag">Akuma Super Series</div>
+  <h1>Betting admin</h1>
+  <div id="flash"></div>
+  <div id="gate"><p class="note">Loading…</p></div>
+  <div id="app" hidden>
+    <section>
+      <h2>1. Generate lines from the sheet</h2>
+      <p class="sub">Builds moneylines and player props for every scheduled series that has both teams set and no result yet. Moneylines come from each team’s game record (Elo) plus its players’ site ratings; props are each player’s per-game average, nudged by the opponent, priced with a Poisson curve. Edit anything before publishing. Odds are American.</p>
+      <div class="tools"><button class="btn" id="gen">Load upcoming series</button><span class="sub" id="genNote"></span></div>
+      <div id="genOut"></div>
+    </section>
+    <section>
+      <h2>2. Lines</h2>
+      <div class="tools"><button class="btn ghost" id="settle">Settle now from the sheet</button><span class="sub">Settling also runs by itself when anyone opens the betting page.</span></div>
+      <div id="mk" class="scroll"></div>
+    </section>
+    <section>
+      <h2>3. Bettors</h2>
+      <p class="sub">Link a bettor to the player they are so the own-series rule applies to them. Grants can be negative.</p>
+      <div id="us" class="scroll"></div>
+    </section>
+  </div>
+</main>
+<script src="/data.js"></script>
+<script src="/bets.js"></script>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  let A = null, ST = null, gen = [];
+  const flash = (m, bad) => { $("flash").innerHTML = m ? `<p class="flash${bad ? " bad" : ""}">${esc(m)}</p>` : ""; };
+  const VIG = 0.045, PROP_ODDS = Bets.tidy(1.87);
+
+  async function load() {
+    try { A = await Bets.api("/api/admin/state"); }
+    catch (e) { $("gate").innerHTML = `<p class="note">${esc(e.message)} <a href="/api/auth/login">Log in with Discord</a></p>`; return; }
+    $("gate").hidden = true; $("app").hidden = false;
+    markets(); users();
+  }
+
+  // ---------- line generator ----------
+  const poisCdf = (k, lam) => { let p = Math.exp(-lam), s = p; for (let i = 1; i <= k; i++) { p *= lam / i; s += p; } return s; };
+  const priced = p => Bets.tidy(1 / Math.min(0.97, p * (1 + VIG)));
+  function seriesProb(p, bo) {
+    if (bo === 1) return p;
+    const need = Math.ceil(bo / 2); let tot = 0;
+    const C = (n, k) => { let c = 1; for (let i = 0; i < k; i++) c = c * (n - i) / (i + 1); return c; };
+    for (let losses = 0; losses < need; losses++) tot += C(need - 1 + losses, losses) * Math.pow(p, need) * Math.pow(1 - p, losses);
+    return tot;
+  }
+
+  async function buildLines() {
+    $("genNote").textContent = "Reading the sheet…";
+    ST = ST || await loadStats();
+    const sched = await loadTab("schedule");
+    const byName = {}; Object.entries(ST.teamName).forEach(([c, n]) => byName[n.trim().toLowerCase()] = c);
+    // Elo over every game played, in date order
+    const elo = {}; Object.keys(ST.teams).forEach(c => elo[c] = 1500);
+    const games = [];
+    Object.values(ST.teams).forEach(t => t.games.forEach(g => { if (t.code < g.opp) games.push({ date: g.date, match: g.match, a: t.code, b: g.opp, winA: g.win }); }));
+    games.sort((x, y) => x.date < y.date ? -1 : x.date > y.date ? 1 : x.match < y.match ? -1 : 1);
+    for (const g of games) {
+      const ea = elo[g.a] ?? 1500, eb = elo[g.b] ?? 1500, exp = 1 / (1 + Math.pow(10, (eb - ea) / 400)), d = 24 * ((g.winA ? 1 : 0) - exp);
+      elo[g.a] = ea + d; elo[g.b] = eb - d;
+    }
+    const lineup = code => { const gs = (ST.teams[code] || {}).games || []; const last = gs[gs.length - 1]; return last ? last.picks.map(p => ({ id: p.player, role: p.role })) : []; };
+    const avgRating = code => { const L = lineup(code).map(p => ST.players[p.id]?.stats.rating).filter(x => x != null); return L.length ? L.reduce((a, b) => a + b, 0) / L.length : 50; };
+    const strength = code => (elo[code] ?? 1500) + 12 * (avgRating(code) - 50);
+    const teamAgg = Object.values(ST.teams).filter(t => t.gp);
+    const lgK = teamAgg.reduce((s, t) => s + t.k / t.gp, 0) / teamAgg.length, lgD = teamAgg.reduce((s, t) => s + t.d / t.gp, 0) / teamAgg.length;
+    const out = []; let round = "", bo = 3;
+    for (let r = 0; r < sched.length; r++) {
+      const c1 = at(sched, r, 1);
+      if (/·/.test(c1) && /BO\d/i.test(c1)) { round = c1.replace(/\s*·\s*BO\d.*$/i, "").replace(/\s+/g, " ").trim(); bo = Number(c1.match(/BO(\d)/i)[1]); continue; }
+      if (c1 !== "Codes") continue;
+      const date = at(sched, r, 2), nA = at(sched, r, 3), nB = at(sched, r, 4), res = at(sched, r, 5);
+      if (!nA || !nB || nA === "Team" || res) continue;
+      const slot = Bets.parseSlot(date); if (!slot || slot.lockAt < Date.now()) continue;
+      const a = ST.canon(byName[nA.toLowerCase()] || ""), b = ST.canon(byName[nB.toLowerCase()] || "");
+      if (!a || !b) continue;
+      const pGame = 1 / (1 + Math.pow(10, (strength(b) - strength(a)) / 400));
+      const pA = Math.min(0.92, Math.max(0.08, seriesProb(pGame, bo)));
+      const series = `${slot.iso}|${[a, b].sort().join("-")}`;
+      const base = { a: { code: a, name: ST.teamName[a] || nA }, b: { code: b, name: ST.teamName[b] || nB }, date, iso: slot.iso, bo, round: round.toLowerCase().replace(/^round/, "Round") };
+      const s = { series, lockAt: slot.lockAt, base, pA, ml: { use: true, a: priced(pA), b: priced(1 - pA) }, props: [] };
+      for (const [code, opp] of [[a, b], [b, a]]) {
+        const ot = ST.teams[opp] || {}, oK = ot.gp ? ot.k / ot.gp : lgK, oD = ot.gp ? ot.d / ot.gp : lgD;
+        for (const p of lineup(code)) {
+          const pl = ST.players[p.id]; if (!pl || !pl.stats.gp) continue;
+          const gp = pl.stats.gp;
+          const exp = { k: pl.stats.k / gp * Math.sqrt(oD / lgD), d: pl.stats.d / gp * Math.sqrt(oK / lgK), a: pl.stats.a / gp * Math.sqrt(oD / lgD) };
+          for (const [stat, label] of [["k", "Kills"], ["d", "Deaths"], ["a", "Assists"]]) {
+            const lam = Math.max(0.3, exp[stat]);
+            // the .5 line whose over/under is closest to a coin flip
+            let line = 0.5, pOver = 1 - poisCdf(0, lam);
+            for (let k = 1; k < 60; k++) { const po = 1 - poisCdf(k, lam); if (Math.abs(po - 0.5) < Math.abs(pOver - 0.5)) { line = k + 0.5; pOver = po; } }
+            const aliases = Object.entries(ST.alias).filter(([, v]) => v === p.id).map(([k]) => k);
+            s.props.push({ use: true, player: p.id, role: p.role, team: code, opp, stat, statLabel: label, line, exp: lam, over: priced(pOver), under: priced(1 - pOver), aliases });
+          }
+        }
+      }
+      out.push(s);
+    }
+    return out;
+  }
+
+  function renderGen() {
+    if (!gen.length) { $("genOut").innerHTML = `<p class="note">No upcoming series with both teams set and no result.</p>`; return; }
+    const live = new Set((A.markets || []).filter(m => m.status !== "deleted").map(m => m.series + "|" + m.kind + "|" + (m.data.player || "") + "|" + (m.data.stat || "")));
+    $("genOut").innerHTML = gen.map((s, i) => {
+      const dup = k => live.has(s.series + "|" + k) ? ' <span class="st e">already up</span>' : "";
+      return `<div class="gs"><h3>${teamLogo(s.base.a.code, "sm")}${esc(s.base.a.name)} vs ${esc(s.base.b.name)}${teamLogo(s.base.b.code, "sm")} <span class="sub">${esc(s.base.round)} · Bo${s.base.bo} · ${esc(s.base.date)} · model ${Math.round(s.pA * 100)}%–${Math.round(100 - s.pA * 100)}%</span></h3>
+        <table class="gen"><tr><th></th><th>Line</th><th>Exp.</th><th>Side A</th><th>Side B</th></tr>
+        <tr><td><input type="checkbox" data-i="${i}" data-f="ml.use" ${s.ml.use ? "checked" : ""}></td><td>Moneyline${dup("ml||")}</td><td></td>
+          <td>${esc(s.base.a.name)} <input type="text" data-i="${i}" data-f="ml.a" value="${Bets.american(s.ml.a)}"></td>
+          <td>${esc(s.base.b.name)} <input type="text" data-i="${i}" data-f="ml.b" value="${Bets.american(s.ml.b)}"></td></tr>
+        ${s.props.map((p, j) => `<tr><td><input type="checkbox" data-i="${i}" data-j="${j}" data-f="use" ${p.use ? "checked" : ""}></td>
+          <td>${esc(p.player.split("#")[0])} <span class="sub">${esc(p.role)}</span> · ${p.statLabel}${dup("prop|" + p.player + "|" + p.stat)}</td>
+          <td class="sub">${p.exp.toFixed(1)}</td>
+          <td>Over <input class="line" type="text" data-i="${i}" data-j="${j}" data-f="line" value="${p.line}"> <input type="text" data-i="${i}" data-j="${j}" data-f="over" value="${Bets.american(p.over)}"></td>
+          <td>Under <input type="text" data-i="${i}" data-j="${j}" data-f="under" value="${Bets.american(p.under)}"></td></tr>`).join("")}
+        </table></div>`;
+    }).join("") + `<div class="tools" style="margin-top:16px"><button class="btn" id="pub">Publish checked lines</button><span class="sub">Lines lock automatically at each series’ scheduled start.</span></div>`;
+    $("genOut").querySelectorAll("input").forEach(inp => inp.onchange = () => {
+      const s = gen[inp.dataset.i], f = inp.dataset.f;
+      if (f === "ml.use") s.ml.use = inp.checked;
+      else if (f === "ml.a" || f === "ml.b") { const d = Bets.fromAmerican(inp.value); if (d) s.ml[f.slice(3)] = d; else flash("Odds must look like -150 or +130.", true); }
+      else { const p = s.props[inp.dataset.j];
+        if (f === "use") p.use = inp.checked;
+        else if (f === "line") { const v = Number(inp.value); if (v > 0 && v % 1 === 0.5) p.line = v; else flash("Prop lines need to end in .5 so there are no ties.", true); }
+        else { const d = Bets.fromAmerican(inp.value); if (d) p[f] = d; else flash("Odds must look like -150 or +130.", true); } }
+    });
+    $("pub").onclick = publish;
+  }
+
+  async function publish() {
+    const markets = [];
+    for (const s of gen) {
+      const t = `${s.base.a.name} vs ${s.base.b.name}`;
+      if (s.ml.use) markets.push({ kind: "ml", series: s.series, lock_at: s.lockAt, title: `${t} · Series winner`, data: s.base,
+        selections: [{ side: "a", label: s.base.a.name, odds: s.ml.a }, { side: "b", label: s.base.b.name, odds: s.ml.b }] });
+      for (const p of s.props) if (p.use) markets.push({ kind: "prop", series: s.series, lock_at: s.lockAt,
+        title: `${p.player.split("#")[0]} · ${p.statLabel} per game`,
+        data: { ...s.base, player: p.player, aliases: p.aliases, role: p.role, team: p.team, opp: p.opp, stat: p.stat, statLabel: p.statLabel, line: p.line },
+        selections: [{ side: "over", label: `Over ${p.line}`, odds: p.over }, { side: "under", label: `Under ${p.line}`, odds: p.under }] });
+    }
+    if (!markets.length) return flash("Nothing is checked.", true);
+    try { const r = await Bets.api("/api/admin/markets", { markets }); flash(`Published ${r.made} lines.`); gen = []; $("genOut").innerHTML = ""; load(); }
+    catch (e) { flash(e.message, true); }
+  }
+
+  $("gen").onclick = async () => {
+    try { gen = await buildLines(); $("genNote").textContent = `${gen.length} upcoming series.`; renderGen(); }
+    catch (e) { $("genNote").textContent = ""; flash("Couldn’t build lines: " + e.message, true); }
+  };
+  $("settle").onclick = async () => { try { const r = await Bets.api("/api/admin/settle", {}); flash(`Settled ${r.settledMarkets || 0} lines and ${r.settledBets || 0} bets.`); load(); } catch (e) { flash(e.message, true); } };
+
+  // ---------- existing lines ----------
+  function markets() {
+    const sels = {}; A.selections.forEach(s => (sels[s.market_id] || (sels[s.market_id] = [])).push(s));
+    const rows = A.markets;
+    if (!rows.length) { $("mk").innerHTML = `<p class="note">No lines yet.</p>`; return; }
+    $("mk").innerHTML = `<table class="adm"><tr><th>Line</th><th>Locks</th><th>Status</th><th>Sides (odds · bets · handle)</th><th>Actions</th></tr>` + rows.map(m => {
+      const ss = (sels[m.id] || []).sort((a, b) => a.side < b.side ? -1 : 1);
+      const st = m.status === "open" && m.lock_at <= Date.now() ? "locked (time)" : m.status;
+      return `<tr><td>${esc(m.title)}<div class="sub">${esc(m.data.a?.name || "")} vs ${esc(m.data.b?.name || "")}${m.data.actual != null ? " · actual " + m.data.actual : ""}</div></td>
+        <td class="sub">${Bets.when(m.lock_at)}</td><td>${esc(st)}</td>
+        <td>${ss.map(s => `<div>${esc(s.label)} <input type="text" data-odds="${s.id}" data-m="${m.id}" value="${Bets.american(s.odds)}"> · ${s.bets} · ${Bets.money(s.handle)}${s.result ? ` <b>${s.result}</b>` : ""}</div>`).join("")}</td>
+        <td>${m.status !== "settled" ? `<button class="mini" data-act="odds" data-id="${m.id}">Save odds</button>
+          <button class="mini" data-act="${m.status === "locked" ? "open" : "lock"}" data-id="${m.id}">${m.status === "locked" ? "Reopen" : "Lock"}</button>
+          ${ss.map(s => `<button class="mini" data-win="${s.id}" data-id="${m.id}">${esc(s.label)} wins</button>`).join("")}
+          <button class="mini red" data-act="void" data-id="${m.id}">Void</button>` : ""}
+          <button class="mini red" data-act="delete" data-id="${m.id}">Delete</button></td></tr>`;
+    }).join("") + `</table>`;
+    $("mk").querySelectorAll("[data-act]").forEach(b => b.onclick = async () => {
+      const id = Number(b.dataset.id), act = b.dataset.act, body = { id, action: act };
+      if (act === "odds") { body.odds = {}; $("mk").querySelectorAll(`[data-m="${id}"]`).forEach(i => { const d = Bets.fromAmerican(i.value); if (d) body.odds[i.dataset.odds] = d; }); }
+      if ((act === "void" || act === "delete") && !confirm(act === "void" ? "Void this line? Bets on it are refunded (parlay legs count as pushes)." : "Delete this line? Only works if nobody has bet on it.")) return;
+      try { await Bets.api("/api/admin/market", body); flash("Done."); load(); } catch (e) { flash(e.message, true); }
+    });
+    $("mk").querySelectorAll("[data-win]").forEach(b => b.onclick = async () => {
+      const id = Number(b.dataset.id), ss = sels[id] || [];
+      if (!confirm(`Settle this line by hand: "${b.textContent}"? Bets pay out right away.`)) return;
+      const results = Object.fromEntries(ss.map(s => [s.id, String(s.id) === b.dataset.win ? "win" : "loss"]));
+      try { await Bets.api("/api/admin/market", { id, action: "result", results }); flash("Settled."); load(); } catch (e) { flash(e.message, true); }
+    });
+  }
+
+  // ---------- bettors ----------
+  async function users() {
+    ST = ST || await loadStats().catch(() => null);
+    const players = ST ? Object.values(ST.players).filter(p => p.stats.gp || p.type !== "Sub").sort((a, b) => a.id.localeCompare(b.id)) : [];
+    if (!A.users.length) { $("us").innerHTML = `<p class="note">Nobody has logged in yet.</p>`; return; }
+    $("us").innerHTML = `<table class="adm"><tr><th>Bettor</th><th class="num">Balance</th><th class="num">Open</th><th class="num">Bets</th><th>Plays as</th><th>Grant</th><th></th></tr>` + A.users.map(u => `<tr>
+      <td>${u.avatar ? `<img class="av sm" src="${esc(u.avatar)}" alt="">` : ""}${esc(u.name)} <span class="sub">${esc(u.id)}</span></td>
+      <td class="num">${Bets.money(u.balance)}</td><td class="num">${Bets.money(u.pending)}</td><td class="num">${u.bets}</td>
+      <td><select data-player="${esc(u.id)}"><option value="">(not a player)</option>${players.map(p => `<option value="${esc(p.id)}"${p.id === u.player ? " selected" : ""}>${esc(p.id)} · ${esc(p.team)}</option>`).join("")}</select></td>
+      <td><input type="number" step="1" data-grant="${esc(u.id)}" placeholder="+/-"> <button class="mini" data-give="${esc(u.id)}">Give</button></td>
+      <td><button class="mini${u.banned ? "" : " red"}" data-ban="${esc(u.id)}" data-v="${u.banned ? 0 : 1}">${u.banned ? "Unban" : "Ban"}</button></td></tr>`).join("") + `</table>`;
+    const call = async body => { try { await Bets.api("/api/admin/user", body); flash("Saved."); load(); } catch (e) { flash(e.message, true); } };
+    $("us").querySelectorAll("[data-player]").forEach(s => s.onchange = () => { const p = ST.players[s.value]; call({ id: s.dataset.player, player: s.value || null, playerTeam: p ? p.team : null }); });
+    $("us").querySelectorAll("[data-give]").forEach(b => b.onclick = () => { const v = Math.trunc(Number($("us").querySelector(`[data-grant="${b.dataset.give}"]`).value)); if (v) call({ id: b.dataset.give, grant: v }); });
+    $("us").querySelectorAll("[data-ban]").forEach(b => b.onclick = () => call({ id: b.dataset.ban, banned: b.dataset.v === "1" }));
+  }
+
+  load();
+})();
+</script>
+</body>
+</html>

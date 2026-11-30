@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Betting – Akuma Super Series</title>
+<link rel="stylesheet" href="/page.css">
+</head>
+<body>
+<main class="wide">
+  <nav><a href="/">Home</a><a href="/schedule">Schedule &amp; Results</a><a href="/teams">Teams</a><a href="/stats">Stats</a><a class="on" href="/bets">Betting</a><a href="/rules">Rulebook</a></nav>
+  <div class="tag">Akuma Super Series</div>
+  <h1>The ASS Book</h1>
+  <p class="lead">Bet ASSDollars on ASSDIC series: moneylines, player props and parlays. It’s play money only: nothing to buy, nothing to cash out, just bragging rights.</p>
+  <div id="acct" class="acct"><p class="note">Loading…</p></div>
+  <div id="flash"></div>
+  <div class="book">
+    <div class="board">
+      <div id="lines"></div>
+      <section>
+        <h2>Leaderboard</h2>
+        <div id="lb" class="scroll"><p class="note">Loading…</p></div>
+      </section>
+    </div>
+    <aside class="slipcol">
+      <section class="slip" id="slip"></section>
+      <section id="mine"><h2>My bets</h2><p class="note">Log in to see your bets.</p></section>
+      <section class="howto">
+        <h2>How it works</h2>
+        <ul>
+          <li>Everyone starts with <b>1,000</b> ASSDollars, and can collect <b>200</b> more each week.</li>
+          <li>Pick one line for a straight bet, or several for a parlay (one leg per series, up to 8).</li>
+          <li>Betting on a series closes when it’s scheduled to start.</li>
+          <li>Moneylines pay on the series winner. Props are a player’s per-game average across the series (Bo1s are one game).</li>
+          <li>Players in a series can only back their own team to win in that series: no props and no betting against yourself.</li>
+          <li>Bets settle automatically once results and stats are in the tournament sheet.</li>
+        </ul>
+      </section>
+    </aside>
+  </div>
+</main>
+<footer>
+  ASSDollars have no cash value and can’t be bought, sold or exchanged. Akuma Super Series is not endorsed by Riot Games and does not reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games and all associated properties are trademarks or registered trademarks of Riot Games, Inc.
+</footer>
+<script src="/data.js"></script>
+<script src="/bets.js"></script>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  let S = null, slip = [], stake = "", busy = false, openProps = new Set();
+  const sel = {}, mkt = {};
+  const err = new URLSearchParams(location.search).get("err");
+
+  function flash(msg, bad) { $("flash").innerHTML = msg ? `<p class="flash${bad ? " bad" : ""}">${esc(msg)}</p>` : ""; }
+  if (err) flash(err, true);
+
+  async function load() {
+    try { S = await Bets.api("/api/state"); }
+    catch (e) { $("acct").innerHTML = `<p class="note">${esc(e.message)}</p>`; $("lines").innerHTML = ""; $("lb").innerHTML = ""; return; }
+    for (const k in sel) delete sel[k]; for (const k in mkt) delete mkt[k];
+    S.markets.forEach(m => mkt[m.id] = m);
+    S.selections.forEach(s => sel[s.id] = s);
+    slip = slip.filter(id => sel[id] && mkt[sel[id].market_id] && open(mkt[sel[id].market_id]));
+    render();
+  }
+  const open = m => m.status === "open" && m.lock_at > Date.now();
+
+  function render() { acct(); lines(); slipBox(); mine(); board(); }
+
+  function acct() {
+    const me = S.me;
+    if (!me) {
+      $("acct").innerHTML = S.loginReady
+        ? `<a class="btn" href="/api/auth/login">Log in with Discord</a><span class="note">to get your 1,000 starting ASSDollars.</span>`
+        : `<span class="note">Discord login isn’t switched on yet. Check back soon.</span>`;
+      return;
+    }
+    $("acct").innerHTML = `${me.avatar ? `<img class="av" src="${esc(me.avatar)}" alt="">` : ""}<b>${esc(me.name)}</b>
+      <span class="bal">${Bets.money(me.balance)} <small>ASSDollars</small></span>
+      ${me.allowanceReady ? `<button class="btn ghost" id="allow">Collect weekly 200</button>` : `<span class="note">Weekly 200 collected</span>`}
+      ${me.player ? `<span class="note">Playing as ${esc(me.player.split("#")[0])}</span>` : ""}
+      ${me.admin ? `<a class="btn ghost" href="/bets-admin">Admin</a>` : ""}
+      <button class="btn ghost" id="out">Log out</button>`;
+    if ($("allow")) $("allow").onclick = async () => { try { const r = await Bets.api("/api/allowance", {}); flash(`+${r.amount} ASSDollars collected.`); load(); } catch (e) { flash(e.message, true); } };
+    $("out").onclick = async () => { await Bets.api("/api/auth/logout", {}); location.reload(); };
+  }
+
+  function pick(id) {
+    if (!S.me) { flash("Log in with Discord to bet.", true); return; }
+    const s = sel[id], m = mkt[s.market_id];
+    if (slip.includes(id)) slip = slip.filter(x => x !== id);
+    else {
+      slip = slip.filter(x => sel[x].market_id !== m.id);  // one side per line
+      slip.push(id);
+    }
+    flash(""); render();
+  }
+
+  function btn(s, m) {
+    const on = slip.includes(s.id), res = s.result;
+    const cls = "odd" + (on ? " on" : "") + (res === "win" ? " won" : res === "loss" ? " lost" : "");
+    const dis = open(m) ? "" : " disabled";
+    return `<button class="${cls}" data-sel="${s.id}"${dis}><span>${esc(s.label)}</span><b>${Bets.american(s.odds)}</b></button>`;
+  }
+
+  function lines() {
+    const groups = {};
+    S.markets.forEach(m => (groups[m.series] || (groups[m.series] = [])).push(m));
+    const keys = Object.keys(groups).sort((a, b) => Math.min(...groups[a].map(m => m.lock_at)) - Math.min(...groups[b].map(m => m.lock_at)));
+    if (!keys.length) { $("lines").innerHTML = `<section><h2>Lines</h2><p class="note">No lines are up right now. They go up before each week’s games.</p></section>`; return; }
+    $("lines").innerHTML = keys.map(k => {
+      const ms = groups[k], ml = ms.find(m => m.kind === "ml"), any = ml || ms[0], d = any.data;
+      const A = d.a, B = d.b, isOpen = ms.some(open), settled = ms.every(m => m.status === "settled");
+      const state = settled ? `<span class="st a">Settled</span>` : isOpen ? `<span class="st q">Locks in ${Bets.until(any.lock_at, S.now)}</span>` : `<span class="st e">Locked · in progress</span>`;
+      const sels = m => S.selections.filter(s => s.market_id === m.id).sort((a, b) => a.side < b.side ? -1 : 1);
+      let h = `<section class="series"><div class="shead"><div><div class="code">${esc(d.round || "")}${d.bo ? " · Bo" + d.bo : ""}</div>
+        <h2>${teamLogo(A.code, "sm")}${esc(A.name)} <span class="vs">vs</span> ${esc(B.name)}${teamLogo(B.code, "sm")}</h2>
+        <p class="sub">${Bets.when(any.lock_at)}</p></div>${state}</div>`;
+      if (ml) h += `<div class="mlrow">${sels(ml).map(s => btn(s, ml)).join("")}</div>`;
+      const props = ms.filter(m => m.kind === "prop");
+      if (props.length) {
+        const rows = props.map(m => {
+          const pd = m.data, ss = sels(m);
+          const over = ss.find(s => s.side === "over"), under = ss.find(s => s.side === "under");
+          const actual = pd.actual != null ? `<span class="sub">actual ${pd.actual}</span>` : "";
+          return `<tr><td>${teamLogo(pd.team, "sm")}<a class="plain" href="${playerUrl(pd.player)}">${esc(pd.player.split("#")[0])}</a> <span class="sub">${esc(pd.role || "")}</span></td>
+            <td>${esc(pd.statLabel)} ${actual}</td><td class="num"><b>${pd.line}</b></td><td>${over ? btn(over, m) : ""}</td><td>${under ? btn(under, m) : ""}</td></tr>`;
+        }).join("");
+        h += `<details data-k="${esc(k)}"${openProps.has(k) ? " open" : ""}><summary>Player props (${props.length})</summary>
+          <div class="scroll"><table class="props"><tr><th>Player</th><th>Per game</th><th class="num">Line</th><th>Over</th><th>Under</th></tr>${rows}</table></div></details>`;
+      }
+      return h + `</section>`;
+    }).join("");
+    $("lines").querySelectorAll("[data-sel]").forEach(b => b.onclick = () => pick(Number(b.dataset.sel)));
+    $("lines").querySelectorAll("details").forEach(dt => dt.ontoggle = () => dt.open ? openProps.add(dt.dataset.k) : openProps.delete(dt.dataset.k));
+  }
+
+  function slipBox() {
+    const legs = slip.map(id => sel[id]);
+    const odds = legs.reduce((p, s) => p * s.odds, 1);
+    const st = Math.floor(Number(stake)) || 0;
+    const series = new Set(legs.map(s => mkt[s.market_id].series));
+    const clash = legs.length > 1 && series.size < legs.length;
+    $("slip").innerHTML = `<h2>Bet slip ${legs.length > 1 ? `<span class="badge">${legs.length}-leg parlay</span>` : ""}</h2>
+      ${legs.length ? legs.map(s => `<div class="leg"><div><small>${esc(mkt[s.market_id].title)}</small><b>${esc(s.label)}</b></div><span>${Bets.american(s.odds)}</span><button class="x" data-x="${s.id}" aria-label="Remove">×</button></div>`).join("")
+        : `<p class="note">Click any odds to add them here.</p>`}
+      ${clash ? `<p class="flash bad">Parlay legs must each come from a different series.</p>` : ""}
+      ${legs.length ? `<label class="stake">Stake <input id="stake" type="number" min="1" step="1" inputmode="numeric" value="${esc(stake)}" placeholder="0"></label>
+        <p class="sub">Odds ${Bets.american(odds)} · To win <b id="towin">${Bets.money(st * odds - st)}</b> · Payout <b id="payout">${Bets.money(st * odds)}</b></p>
+        <button class="btn" id="place"${busy || clash ? " disabled" : ""}>${legs.length > 1 ? "Place parlay" : "Place bet"}</button>
+        <button class="btn ghost" id="clear">Clear</button>` : ""}`;
+    $("slip").querySelectorAll("[data-x]").forEach(b => b.onclick = () => { slip = slip.filter(x => x !== Number(b.dataset.x)); render(); });
+    if (!legs.length) return;
+    $("stake").oninput = e => { stake = e.target.value; const v = Math.floor(Number(stake)) || 0; $("towin").textContent = Bets.money(v * odds - v); $("payout").textContent = Bets.money(v * odds); };
+    $("clear").onclick = () => { slip = []; render(); };
+    $("place").onclick = async () => {
+      busy = true; slipBox();
+      try {
+        const r = await Bets.api("/api/bet", { legs: slip, stake: Math.floor(Number(stake)) });
+        flash(`Bet placed: ${Bets.money(Math.floor(Number(stake)))} to win ${Bets.money(r.toWin - Math.floor(Number(stake)))}.`);
+        slip = []; stake = "";
+      } catch (e) { flash(e.message, true); }
+      busy = false; load();
+    };
+  }
+
+  function mine() {
+    if (!S.me) return;
+    const L = S.myBets;
+    const tag = b => b.status === "won" ? `<span class="w">Won ${Bets.money(b.payout)}</span>` : b.status === "lost" ? `<span class="l">Lost</span>`
+      : b.status === "void" ? `<span class="sub">Void, stake back</span>` : `<span class="sub">Open</span>`;
+    $("mine").innerHTML = `<h2>My bets</h2>` + (L.length ? L.map(b => `<div class="mybet"><div class="top"><b>${Bets.money(b.stake)} @ ${Bets.american(b.odds)}${b.legs.length > 1 ? ` · ${b.legs.length}-leg parlay` : ""}</b>${tag(b)}</div>
+      ${b.legs.map(l => `<p class="sub">${l.result === "win" ? "✓ " : l.result === "loss" ? "✗ " : ""}${esc(l.title)}: ${esc(l.label)} (${Bets.american(l.odds)})</p>`).join("")}</div>`).join("")
+      : `<p class="note">No bets yet.</p>`);
+  }
+
+  function board() {
+    const rows = S.board;
+    if (!rows.length) { $("lb").innerHTML = `<p class="note">Nobody has logged in yet.</p>`; return; }
+    $("lb").innerHTML = `<table><tr><th>#</th><th>Bettor</th><th class="num">Bankroll</th><th class="num">Open</th><th class="num">W–L</th></tr>` +
+      rows.map((u, i) => `<tr${S.me && u.id === S.me.id ? ' class="me"' : ""}><td>${i + 1}</td><td>${u.avatar ? `<img class="av sm" src="${esc(u.avatar)}" alt="">` : ""}${esc(u.name)}</td>
+        <td class="num">${Bets.money(u.balance + u.pending)}</td><td class="num">${Bets.money(u.pending)}</td><td class="num">${u.won}–${u.lost}</td></tr>`).join("") + `</table>
+      <p class="sub" style="margin-top:8px">Bankroll = balance plus money riding on open bets.</p>`;
+  }
+
+  load();
+  setInterval(() => { if (!busy && document.visibilityState === "visible") load(); }, 60000);
+})();
+</script>
+</body>
+</html>
