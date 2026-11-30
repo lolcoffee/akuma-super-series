@@ -128,6 +128,11 @@
   function renderGen() {
     if (!gen.length) { $("genOut").innerHTML = `<p class="note">No upcoming series with both teams set and no result.</p>`; return; }
     const live = new Set((A.markets || []).filter(m => m.status !== "deleted").map(m => m.series + "|" + m.kind + "|" + (m.data.player || "") + "|" + (m.data.stat || "")));
+    // Lines that are already up start unticked, so publishing again only adds what's missing.
+    for (const s of gen) {
+      if (live.has(s.series + "|ml||")) s.ml.use = false;
+      for (const p of s.props) if (live.has(s.series + "|prop|" + p.player + "|" + p.stat)) p.use = false;
+    }
     $("genOut").innerHTML = gen.map((s, i) => {
       const dup = k => live.has(s.series + "|" + k) ? ' <span class="st e">already up</span>' : "";
       return `<div class="gs"><h3>${teamLogo(s.base.a.code, "sm")}${esc(s.base.a.name)} vs ${esc(s.base.b.name)}${teamLogo(s.base.b.code, "sm")} <span class="sub">${esc(s.base.round)} · Bo${s.base.bo} · ${esc(s.base.date)} · model ${Math.round(s.pA * 100)}%–${Math.round(100 - s.pA * 100)}%</span></h3>
