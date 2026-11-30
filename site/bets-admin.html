@@ -85,7 +85,18 @@
       const ea = elo[g.a] ?? 1500, eb = elo[g.b] ?? 1500, exp = 1 / (1 + Math.pow(10, (eb - ea) / 400)), d = 24 * ((g.winA ? 1 : 0) - exp);
       elo[g.a] = ea + d; elo[g.b] = eb - d;
     }
-    const lineup = code => { const gs = (ST.teams[code] || {}).games || []; const last = gs[gs.length - 1]; return last ? last.picks.map(p => ({ id: p.player, role: p.role })) : []; };
+    // Starting lineup: the drafted player (not a sub) for each role on the Player IDs tab; a role with nobody listed
+    // falls back to whoever played it in the team's most recent game.
+    const ROLES = ["TOP", "JUNGLE", "MID", "ADC", "SUPPORT"];
+    const lineup = code => {
+      const gs = (ST.teams[code] || {}).games || [], last = gs[gs.length - 1];
+      return ROLES.map(role => {
+        const starter = Object.values(ST.players).find(p => p.team === code && p.role.toUpperCase() === role && p.type !== "Sub");
+        if (starter) return { id: starter.id, role };
+        const pick = last && last.picks.find(p => p.role === role);
+        return pick ? { id: pick.player, role } : null;
+      }).filter(Boolean);
+    };
     const avgRating = code => { const L = lineup(code).map(p => ST.players[p.id]?.stats.rating).filter(x => x != null); return L.length ? L.reduce((a, b) => a + b, 0) / L.length : 50; };
     const strength = code => (elo[code] ?? 1500) + 12 * (avgRating(code) - 50);
     const teamAgg = Object.values(ST.teams).filter(t => t.gp);
