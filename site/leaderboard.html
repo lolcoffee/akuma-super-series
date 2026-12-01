@@ -15,7 +15,7 @@
   <section>
     <div class="filters" id="sort"></div>
     <div id="lb" class="scroll"><p class="note">Loading…</p></div>
-    <p class="sub" style="margin-top:10px">Bankroll is balance plus A$$ riding on open bets. Bet profit only counts settled bets, so weekly allowances don’t inflate it. Biggest win is the most A$$ won on a single bet.</p>
+    <p class="sub" style="margin-top:10px">Click a bettor to see their slips. Bankroll is balance plus A$$ riding on open bets. Bet profit only counts settled bets, so weekly allowances don’t inflate it. Biggest win is the most A$$ won on a single bet.</p>
   </section>
 </main>
 <footer>
@@ -38,15 +38,41 @@
     if (!rows.length) { el.innerHTML = `<p class="note">Nobody has logged in yet.</p>`; return; }
     const list = [...rows].sort((a, b) => (b[by] ?? -1) - (a[by] ?? -1) || b.bankroll - a.bankroll);
     el.innerHTML = `<table class="lb"><tr><th>#</th><th>Bettor</th><th class="num">Bankroll</th><th class="num">Open</th><th class="num">W–L</th><th class="num">Win %</th><th class="num">Bet profit</th><th class="num">Biggest win</th></tr>` +
-      list.map((u, i) => `<tr class="${u.id === D.me ? "me" : ""}${i < 3 ? " top" + (i + 1) : ""}">
+      list.map((u, i) => `<tr class="who${u.id === D.me ? " me" : ""}${i < 3 ? " top" + (i + 1) : ""}${open.has(u.id) ? " open" : ""}" data-u="${esc(u.id)}" tabindex="0" aria-expanded="${open.has(u.id)}">
         <td class="rank">${i + 1}</td>
-        <td>${u.avatar ? `<img class="av sm" src="${esc(u.avatar)}" alt="">` : ""}${esc(u.name)}${u.id === D.me ? ' <span class="badge">you</span>' : ""}</td>
+        <td><span class="caret">▸</span>${u.avatar ? `<img class="av sm" src="${esc(u.avatar)}" alt="">` : ""}${esc(u.name)}${u.id === D.me ? ' <span class="badge">you</span>' : ""}</td>
         <td class="num"><b>A$$${Bets.money(u.bankroll)}</b></td>
         <td class="num">${u.open ? `${u.open} · A$$${Bets.money(u.pending)}` : "–"}</td>
         <td class="num">${u.won}–${u.lost}</td>
         <td class="num">${u.rate == null ? "–" : Math.round(u.rate * 100) + "%"}</td>
         <td class="num ${u.profit > 0 ? "w" : u.profit < 0 ? "l" : ""}">${u.settled ? sign(u.profit) : "–"}</td>
-        <td class="num">${u.best ? "A$$" + Bets.money(u.best) : "–"}</td></tr>`).join("") + `</table>`;
+        <td class="num">${u.best ? "A$$" + Bets.money(u.best) : "–"}</td></tr>
+        ${open.has(u.id) ? `<tr class="slips"><td></td><td colspan="7">${slipsHtml(u.id)}</td></tr>` : ""}`).join("") + `</table>`;
+    el.querySelectorAll("tr.who").forEach(tr => {
+      const go = () => toggle(tr.dataset.u);
+      tr.onclick = go; tr.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } };
+    });
+  }
+  // Click a bettor to see their slips.
+  const open = new Set(), cache = {};
+  async function toggle(id) {
+    if (open.has(id)) { open.delete(id); draw(); return; }
+    open.add(id); draw();
+    if (!cache[id]) {
+      try { cache[id] = (await Bets.api("/api/slips?user=" + encodeURIComponent(id))).bets; }
+      catch (e) { cache[id] = { error: e.message }; }
+      draw();
+    }
+  }
+  function slipsHtml(id) {
+    const L = cache[id];
+    if (!L) return `<p class="sub">Loading…</p>`;
+    if (L.error) return `<p class="sub">${esc(L.error)}</p>`;
+    if (!L.length) return `<p class="sub">No bets yet.</p>`;
+    const tag = b => b.status === "won" ? `<span class="w">Won A$$${Bets.money(b.payout)}</span>` : b.status === "lost" ? `<span class="l">Lost</span>`
+      : b.status === "void" ? `<span class="sub">Void, stake back</span>` : `<span class="sub">Open</span>`;
+    return `<div class="sliplist">` + L.map(b => `<div class="mybet"><div class="top"><b>A$$${Bets.money(b.stake)} @ ${Bets.american(b.odds)}${b.legs.length > 1 ? ` · ${b.legs.length}-leg parlay` : ""}</b>${tag(b)}</div>
+      ${b.legs.map(l => `<p class="sub">${l.result === "win" ? "✓ " : l.result === "loss" ? "✗ " : ""}${esc(l.title)}: <b>${esc(l.label)}</b> (${Bets.american(l.odds)})</p>`).join("")}</div>`).join("") + `</div>`;
   }
   draw();
 })();

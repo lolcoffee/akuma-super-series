@@ -125,3 +125,9 @@ table.lb .rank { font-weight:700; color:var(--muted); width:40px; }
 table.lb tr.top1 .rank { color:#f2c94c; } table.lb tr.top2 .rank { color:#c9cdd4; } table.lb tr.top3 .rank { color:#d08b4f; }
 .mybet .mini { background:#24212a; color:var(--text); border:1px solid var(--line); border-radius:6px; padding:3px 10px; font:inherit; font-size:12px; font-weight:600; cursor:pointer; white-space:nowrap; }
 .mybet .mini:hover { border-color:var(--accent); color:#fff; }
+table.lb tr.who { cursor:pointer; }
+table.lb tr.who:hover td { background:#1d1a21; }
+table.lb .caret { display:inline-block; width:14px; color:var(--muted); font-size:12px; transition:transform .15s; }
+table.lb tr.open .caret { transform:rotate(90deg); color:var(--accent); }
+table.lb tr.slips td { background:#141217; padding:4px 10px 12px; }
+.sliplist { display:grid; grid-template-columns:repeat(auto-fill, minmax(320px, 1fr)); gap:0 24px; max-height:420px; overflow:auto; }
