@@ -11,7 +11,7 @@
   <nav><a href="/">Home</a><a href="/schedule">Schedule &amp; Results</a><a href="/teams">Teams</a><a href="/stats">Stats</a><a class="on" href="/bets">Betting</a><a href="/rules">Rulebook</a></nav>
   <div class="tag">Akuma Super Series</div>
   <h1>The ASS Book</h1>
-  <div class="subnav"><a class="on" href="/bets">Lines</a><a href="/leaderboard">Leaderboard</a></div>
+  <div class="subnav"><a class="on" href="/bets">Lines</a><a href="/leaderboard">Leaderboard</a><a href="/results">Results</a></div>
   <p class="lead">Bet A$$ on ASSDIC series: moneylines, player props and parlays. It’s play money only: nothing to buy, nothing to cash out, just bragging rights.</p>
   <div id="acct" class="acct"><p class="note">Loading…</p></div>
   <div id="flash"></div>
@@ -44,7 +44,7 @@
 <script>
 (() => {
   const $ = id => document.getElementById(id);
-  let S = null, slip = [], stake = "", busy = false, openProps = new Set();
+  let S = null, slip = [], stake = "", busy = false, openProps = new Set(), openDone = false;
   const sel = {}, mkt = {};
   const err = new URLSearchParams(location.search).get("err");
 
@@ -106,7 +106,7 @@
     const groups = {};
     S.markets.forEach(m => (groups[m.series] || (groups[m.series] = [])).push(m));
     const keys = Object.keys(groups).sort((a, b) => Math.min(...groups[a].map(m => m.lock_at)) - Math.min(...groups[b].map(m => m.lock_at)));
-    if (!keys.length) { $("lines").innerHTML = `<section><h2>Lines</h2><p class="note">No lines are up right now. They go up before each week’s games.</p></section>`; return; }
+    if (!keys.length) { $("lines").innerHTML = `<section><h2>Lines</h2><p class="note">No lines are up right now. They go up before each week’s games. Past series are on the <a href="/results">Results</a> page.</p></section>`; return; }
     $("lines").innerHTML = keys.map(k => {
       const ms = groups[k], ml = ms.find(m => m.kind === "ml"), any = ml || ms[0], d = any.data;
       const A = d.a, B = d.b, isOpen = ms.some(open), settled = ms.every(m => m.status === "settled");
@@ -178,9 +178,12 @@
     const tag = b => b.status === "won" ? `<span class="w">Won ${Bets.money(b.payout)}</span>` : b.status === "lost" ? `<span class="l">Lost</span>`
       : b.status === "void" ? `<span class="sub">Void, stake back</span>`
       : b.legs.every(l => l.open) ? `<button class="mini" data-cancel="${b.id}">Cancel bet</button>` : `<span class="sub">Open</span>`;
-    $("mine").innerHTML = `<h2>My bets</h2>` + (L.length ? L.map(b => `<div class="mybet"><div class="top"><b>${Bets.money(b.stake)} @ ${Bets.american(b.odds)}${b.legs.length > 1 ? ` · ${b.legs.length}-leg parlay` : ""}</b>${tag(b)}</div>
-      ${b.legs.map(l => `<p class="sub">${l.result === "win" ? "✓ " : l.result === "loss" ? "✗ " : ""}${esc(l.title)}: ${esc(l.label)} (${Bets.american(l.odds)})</p>`).join("")}</div>`).join("")
-      : `<p class="note">No bets yet.</p>`);
+    const card = b => `<div class="mybet"><div class="top"><b>${Bets.money(b.stake)} @ ${Bets.american(b.odds)}${b.legs.length > 1 ? ` · ${b.legs.length}-leg parlay` : ""}</b>${tag(b)}</div>
+      ${b.legs.map(l => `<p class="sub">${l.result === "win" ? "✓ " : l.result === "loss" ? "✗ " : l.result === "void" ? "– " : ""}${esc(l.title)}: ${esc(l.label)} (${Bets.american(l.odds)})</p>`).join("")}</div>`;
+    const live = L.filter(b => b.status === "open"), done = L.filter(b => b.status !== "open");
+    $("mine").innerHTML = `<h2>My bets</h2>` + (live.length ? live.map(card).join("") : `<p class="note">${L.length ? "No open bets." : "No bets yet."}</p>`)
+      + (done.length ? `<details class="archive"${openDone ? " open" : ""}><summary>Settled bets (${done.length})</summary>${done.map(card).join("")}</details>` : "");
+    const dt = $("mine").querySelector("details.archive"); if (dt) dt.ontoggle = () => { openDone = dt.open; };
     $("mine").querySelectorAll("[data-cancel]").forEach(btn => btn.onclick = async () => {
       if (!confirm("Cancel this bet? Your stake comes straight back.")) return;
       btn.disabled = true;

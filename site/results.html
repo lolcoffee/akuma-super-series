@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Betting results – Akuma Super Series</title>
+<link rel="stylesheet" href="/page.css">
+</head>
+<body>
+<main class="wide">
+  <nav><a href="/">Home</a><a href="/schedule">Schedule &amp; Results</a><a href="/teams">Teams</a><a href="/stats">Stats</a><a class="on" href="/bets">Betting</a><a href="/rules">Rulebook</a></nav>
+  <div class="tag">Akuma Super Series</div>
+  <h1>The ASS Book</h1>
+  <div class="subnav"><a href="/bets">Lines</a><a href="/leaderboard">Leaderboard</a><a class="on" href="/results">Results</a></div>
+  <p class="lead">Every settled series, with how each line landed. Click a series to see its props.</p>
+  <div id="res"><p class="note">Loading…</p></div>
+</main>
+<footer>
+  A$$ have no cash value and can’t be bought, sold or exchanged. Akuma Super Series is not endorsed by Riot Games and does not reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games and all associated properties are trademarks or registered trademarks of Riot Games, Inc.
+</footer>
+<script src="/data.js"></script>
+<script src="/bets.js"></script>
+<script>
+(async () => {
+  const el = document.getElementById("res");
+  let D;
+  try { D = await Bets.api("/api/results"); } catch (e) { el.innerHTML = `<p class="note">${esc(e.message)}</p>`; return; }
+  if (!D.markets.length) { el.innerHTML = `<section><p class="note">Nothing has settled yet.</p></section>`; return; }
+  const sels = {}; D.selections.forEach(s => (sels[s.market_id] || (sels[s.market_id] = [])).push(s));
+  const series = {}; D.markets.forEach(m => (series[m.series] || (series[m.series] = [])).push(m));
+  // Group series by the day they were played (series key starts with the ISO date).
+  const days = {}; Object.keys(series).forEach(k => (days[k.split("|")[0]] || (days[k.split("|")[0]] = [])).push(k));
+  const dayKeys = Object.keys(days).sort().reverse();
+  const RO = { TOP: 0, JUNGLE: 1, MID: 2, ADC: 3, SUPPORT: 4 }, SO = { k: 0, d: 1, a: 2 };
+  const dayLabel = iso => new Date(iso + "T12:00:00").toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric", year: "numeric" });
+  const pick = (ss, side) => ss.find(s => s.side === side);
+  const resTag = r => r === "win" ? `<span class="w">Hit</span>` : r === "loss" ? `<span class="l">Miss</span>` : r === "void" ? `<span class="sub">Void</span>` : "";
+
+  function card(k) {
+    const ms = series[k], ml = ms.find(m => m.kind === "ml"), d = (ml || ms[0]).data, A = d.a, B = d.b;
+    let head = "";
+    if (ml) {
+      const ss = sels[ml.id] || [], w = ss.find(s => s.result === "win"), total = ss.reduce((n, s) => n + s.bets, 0);
+      head = `<div class="mlres">${ss.sort((a, b) => a.side < b.side ? -1 : 1).map(s => `<span class="odd ${s.result === "win" ? "won" : s.result === "loss" ? "lost" : ""}"><span>${esc(s.label)}</span><b>${Bets.american(s.odds)}</b></span>`).join("")}
+        <span class="sub">${w ? `${esc(w.label)} won` : "Void"}${total ? ` · ${total} bet${total === 1 ? "" : "s"} on the moneyline` : ""}</span></div>`;
+    }
+    const props = ms.filter(m => m.kind === "prop").sort((x, y) =>
+      (x.data.team === A.code ? 0 : 1) - (y.data.team === A.code ? 0 : 1)
+      || (RO[String(x.data.role).toUpperCase()] ?? 9) - (RO[String(y.data.role).toUpperCase()] ?? 9)
+      || String(x.data.player).localeCompare(String(y.data.player)) || (SO[x.data.stat] ?? 9) - (SO[y.data.stat] ?? 9));
+    const rows = props.map(m => {
+      const pd = m.data, ss = sels[m.id] || [], o = pick(ss, "over"), u = pick(ss, "under");
+      const landed = o && o.result === "win" ? "Over" : u && u.result === "win" ? "Under" : "Void";
+      const bets = ss.reduce((n, s) => n + s.bets, 0);
+      return `<tr><td>${teamLogo(pd.team, "sm")}<a class="plain" href="${playerUrl(pd.player)}">${esc(pd.player.split("#")[0])}</a> <span class="sub">${esc(pd.role || "")}</span></td>
+        <td>${esc(pd.statLabel)}</td><td class="num">${pd.line}</td><td class="num"><b>${pd.actual != null ? pd.actual : "—"}</b></td>
+        <td>${landed === "Void" ? `<span class="sub">Void${pd.actual == null ? " (didn’t play)" : ""}</span>` : `<b>${landed}</b>`}</td><td class="num sub">${bets || ""}</td></tr>`;
+    }).join("");
+    return `<details class="series res"><summary><div><div class="code">${esc(d.round || "")}${d.bo ? " · Bo" + d.bo : ""}</div>
+        <h2>${teamLogo(A.code, "sm")}${esc(A.name)} <span class="vs">vs</span> ${esc(B.name)}${teamLogo(B.code, "sm")}</h2></div><span class="st a">Settled</span></summary>
+      ${head}
+      ${props.length ? `<div class="scroll"><table class="props"><tr><th>Player</th><th>Per game</th><th class="num">Line</th><th class="num">Actual</th><th>Landed</th><th class="num">Bets</th></tr>${rows}</table></div>` : ""}
+    </details>`;
+  }
+
+  el.innerHTML = dayKeys.map((day, i) => `<section class="resday"><h2>${dayLabel(day)} <span class="sub">${days[day].length} series</span></h2>
+    ${days[day].sort((a, b) => Math.min(...series[a].map(m => m.lock_at)) - Math.min(...series[b].map(m => m.lock_at))).map(card).join("")}</section>`).join("");
+})();
+</script>
+</body>
+</html>

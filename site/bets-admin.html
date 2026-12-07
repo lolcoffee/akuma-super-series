@@ -195,11 +195,15 @@
   $("settle").onclick = async () => { try { const r = await Bets.api("/api/admin/settle", {}); flash(`Settled ${r.settledMarkets || 0} lines and ${r.settledBets || 0} bets.`); load(); } catch (e) { flash(e.message, true); } };
 
   // ---------- existing lines ----------
+  let showArchived = false;
   function markets() {
     const sels = {}; A.selections.forEach(s => (sels[s.market_id] || (sels[s.market_id] = [])).push(s));
-    const rows = A.markets;
-    if (!rows.length) { $("mk").innerHTML = `<p class="note">No lines yet.</p>`; return; }
-    $("mk").innerHTML = `<table class="adm"><tr><th>Line</th><th>Locks</th><th>Status</th><th>Sides (odds · bets · handle)</th><th>Actions</th></tr>` + rows.map(m => {
+    const nDone = A.markets.filter(m => m.status === "settled").length;
+    const rows = showArchived ? A.markets : A.markets.filter(m => m.status !== "settled");
+    const toggle = `<div class="tools"><label class="sub"><input type="checkbox" id="arch"${showArchived ? " checked" : ""}> Show settled lines (${nDone} archived)</label></div>`;
+    const wire = () => { const c = $("arch"); if (c) c.onchange = () => { showArchived = c.checked; markets(); }; };
+    if (!rows.length) { $("mk").innerHTML = toggle + `<p class="note">No live lines. Settled ones are archived on the <a href="/results">Results</a> page.</p>`; wire(); return; }
+    $("mk").innerHTML = toggle + `<table class="adm"><tr><th>Line</th><th>Locks</th><th>Status</th><th>Sides (odds · bets · handle)</th><th>Actions</th></tr>` + rows.map(m => {
       const ss = (sels[m.id] || []).sort((a, b) => a.side < b.side ? -1 : 1);
       const st = m.status === "open" && m.lock_at <= Date.now() ? "locked (time)" : m.status;
       return `<tr><td>${esc(m.title)}<div class="sub">${esc(m.data.a?.name || "")} vs ${esc(m.data.b?.name || "")}${m.data.actual != null ? " · actual " + m.data.actual : ""}</div></td>
@@ -211,6 +215,7 @@
           <button class="mini red" data-act="void" data-id="${m.id}">Void</button>` : ""}
           <button class="mini red" data-act="delete" data-id="${m.id}">Delete</button></td></tr>`;
     }).join("") + `</table>`;
+    wire();
     $("mk").querySelectorAll("[data-act]").forEach(b => b.onclick = async () => {
       const id = Number(b.dataset.id), act = b.dataset.act, body = { id, action: act };
       if (act === "odds") { body.odds = {}; $("mk").querySelectorAll(`[data-m="${id}"]`).forEach(i => { const d = Bets.fromAmerican(i.value); if (d) body.odds[i.dataset.odds] = d; }); }
