@@ -61,9 +61,17 @@ function parseSchedule(rows) {
 }
 
 // ---------- Rosters (team code -> name) ----------
+// Each team block: code on row R (one column right of the block), name on R+4, TOP..SUPPORT on R+5..R+9.
+// Blocks are found by their "TOP" cell so inserted/removed rows on the Roster Sheet don't break anything.
+function rosterBlocks(rows) {
+  const out = [];
+  for (let r = 5; r < rows.length; r++) for (let c = 1; c < 30; c += 4)
+    if (at(rows, r, c).toUpperCase() === "TOP" && at(rows, r - 5, c + 1)) out.push([r - 5, c]);
+  return out;
+}
 function parseRosters(rows) {
   const teams = [];
-  for (const codeRow of [8, 24]) for (let c = 1; c < 26; c += 4) {
+  for (const [codeRow, c] of rosterBlocks(rows)) {
     const code = at(rows, codeRow, c + 1), name = at(rows, codeRow + 4, c);
     if (code && name) teams.push({ code, name });
   }
@@ -73,7 +81,7 @@ function parseRosters(rows) {
 // Roster Sheet player -> team code (used to follow team code renames, e.g. KKKREW -> KKCREW).
 function rosterPlayerCodes(rows) {
   const out = {};
-  for (const codeRow of [8, 24]) for (let c = 1; c < 26; c += 4) {
+  for (const [codeRow, c] of rosterBlocks(rows)) {
     const code = at(rows, codeRow, c + 1); if (!code) continue;
     for (let i = 1; i <= 5; i++) {
       const raw = at(rows, codeRow + 4 + i, c + 1).replace(/^👑\s*/, "").replace(/\s*\([^)]*\)\s*$/, "");

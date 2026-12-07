@@ -27,7 +27,7 @@
 
   const teams = [];
   // Each team block: code row, name 4 rows below, then 5 player rows (role, player, price).
-  for (const codeRow of [8, 24]) for (let c = 1; c < 26; c += 4) {
+  for (const [codeRow, c] of rosterBlocks(rows)) {
     const code = at(rows, codeRow, c + 1), name = at(rows, codeRow + 4, c);
     if (!name) continue;
     const players = [];
